@@ -4,6 +4,7 @@
             const PAPERS = {
                 carta: { w: 21.59, h: 27.94, cssW: '21.59cm', cssH: '27.94cm' },
                 oficio: { w: 21.59, h: 35.56, cssW: '21.59cm', cssH: '35.56cm' },
+                oficiomx: { w: 21.59, h: 34.04, cssW: '21.59cm', cssH: '34.04cm' },
                 doble: { w: 27.94, h: 43.18, cssW: '27.94cm', cssH: '43.18cm' },
                 a4: { w: 21.0, h: 29.7, cssW: '21cm', cssH: '29.7cm' }
             };
@@ -37,6 +38,23 @@
             let cropAspect = null;
             let cropRect = { x: 0, y: 0, w: 0, h: 0 };
             let layoutMode = 'cell';
+            let regenTimer = null;
+            const FIT_EPS = 1e-6;
+
+            // Perfiles de calibración: clave PROPIA en localStorage. init() borra
+            // 'printstudio_config' en cada arranque, pero la calibración de una impresora
+            // es un dato físico que debe sobrevivir entre sesiones.
+            const CAL_KEY = 'printstudio_calibration';
+            const CAL_REF = 2.0;   // cm: distancia nominal del borde a las líneas de referencia
+            const CAL_LH = 15.0;   // cm: largo nominal de la línea horizontal (C)
+            let calStore = (function () {
+                try {
+                    const d = JSON.parse(localStorage.getItem(CAL_KEY));
+                    if (d && Array.isArray(d.profiles)) return d;
+                } catch (e) {}
+                return { active: '', profiles: [] };
+            })();
+            const calActiveProfile = () => calStore.profiles.find(p => p.id === calStore.active) || null;
 
             const getGapCM = () => {
                 const raw = parseFloat(document.getElementById('gapMM').value);
@@ -280,16 +298,15 @@
                 showLoader('Importando imagen desde el enlace…');
                 try {
                     if (url.startsWith('data:image/')) {
-                        const record = await makeImageRecord(url, `imagen_pegada_${Date.now()}.png`);
-                        images.push(record);
+                        const blob = await (await fetch(url)).blob();
+                        images.push(await makeImageRecord(blob, `imagen_pegada_${Date.now()}.${mimeExtension(blob.type)}`));
                     } else {
                         try {
                             const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
                             if (!response.ok) throw new Error(`HTTP ${response.status}`);
                             const blob = await response.blob();
                             if (!blob.type.startsWith('image/')) throw new Error('El enlace no devolvió una imagen');
-                            const dataUrl = await readDataURL(blob);
-                            images.push(await makeImageRecord(dataUrl, fileNameFromURL(url, blob.type)));
+                            images.push(await makeImageRecord(blob, fileNameFromURL(url, blob.type)));
                         } catch (corsError) {
                             // Algunas páginas bloquean CORS. Se permite mostrar la URL remota, pero se avisa sobre PDF.
                             images.push(await makeImageRecord(url, fileNameFromURL(url, 'image/jpeg'), true));
@@ -301,7 +318,7 @@
                     updateViability();
                     updateTotalPrints();
                     generateLayout();
-                    toast('success', '✓ Imagen pegada en el panel.');
+                    toast('success', 'Imagen pegada en el panel.');
                 } catch (err) {
                     console.error('Error importando URL:', err);
                     toast('error', 'No se pudo importar esa imagen. Prueba copiar la imagen, no solo el enlace.');
@@ -328,7 +345,9 @@
                 btnPortrait.classList.toggle('active', o === 'portrait');
                 btnLandscape.classList.toggle('active', o === 'landscape');
                 updateViability();
+                if (typeof applyCalibrationCSS === 'function') applyCalibrationCSS();
                 if (save) saveAllConfig();
+                scheduleRegen();
             }
 
             function getMarginCM() {
@@ -351,10 +370,37 @@
                 const uw = paper.w - margin * 2;
                 const uh = paper.h - margin * 2;
                 if (uw <= 0 || uh <= 0 || imgW <= 0 || imgH <= 0) return { cols: 0, rows: 0, perPage: 0, uw, uh };
-                const cols = Math.floor((uw + gap) / (imgW + gap));
-                const rows = Math.floor((uh + gap) / (imgH + gap));
+                // El épsilon evita perder una columna/fila por ruido de coma flotante
+                // (p. ej. 2.9999999 → 2 cuando en papel sí caben 3).
+                const cols = Math.floor((uw + gap) / (imgW + gap) + FIT_EPS);
+                const rows = Math.floor((uh + gap) / (imgH + gap) + FIT_EPS);
                 return { cols, rows, perPage: cols * rows, uw, uh };
             }
+
+            // Origen (esquina superior izquierda) de la cuadrícula completa en cm.
+            // Con «Centrar en la hoja» el sobrante se reparte igual en los cuatro lados;
+            // nunca queda por debajo del margen de impresora.
+            function getGridOrigin(paper, margin, cols, rows, cellW, cellH, gap) {
+                const gridW = cols * cellW + Math.max(0, cols - 1) * gap;
+                const gridH = rows * cellH + Math.max(0, rows - 1) * gap;
+                if (!document.getElementById('chkCenterGrid').checked) return { x: margin, y: margin, gridW, gridH };
+                return {
+                    x: Math.max(margin, (paper.w - gridW) / 2),
+                    y: Math.max(margin, (paper.h - gridH) / 2),
+                    gridW,
+                    gridH
+                };
+            }
+
+            // Escribe una longitud física sin ruido de coma flotante ("10.000000001cm").
+            const cssCm = v => `${Number(v.toFixed(5))}cm`;
+            // Al imprimir HTML, Chrome ajusta cada borde a píxeles CSS enteros (0.26 mm),
+            // lo que mueve o encoge una foto hasta ±0.13 mm por lado. Para evitarlo, el
+            // contenido de la hoja se maqueta a escala ×PC_SCALE y se reduce con transform
+            // (las transformaciones no se ajustan a píxeles): el error baja a ±0.013 mm.
+            const PC_SCALE = 10;
+            const sCm = v => cssCm(v * PC_SCALE);   // longitud física → unidades del lienzo escalado
+            const sPx = v => `${v * PC_SCALE}px`;   // grosores/desplazamientos en px reales
 
             function getFitMode() {
                 return document.querySelector('input[name="fitMode"]:checked')?.value || 'contain';
@@ -394,6 +440,7 @@
             }
 
             function updateViability() {
+                updateAspectWarning();
                 const paper = getPaper();
                 const totalCopies = parseInt(document.getElementById('copyCount').value) || 1;
                 const totalImgs = images.length * totalCopies;
@@ -402,11 +449,11 @@
                     const { rows, cols, cellW, cellH, perPage } = getMosaicMetrics();
                     updateMosaicCellSize();
                     if (cellW <= 0 || cellH <= 0) {
-                        setChip('bad', '✕ Filas, columnas, márgenes o espacio no dejan área útil.');
+                        setChip('bad', 'Filas, columnas, márgenes o espacio no dejan área útil.');
                         return;
                     }
                     const sheets = totalImgs > 0 ? ` · ${Math.ceil(totalImgs / perPage)} hoja(s)` : '';
-                    setChip('ok', `✓ ${cols} × ${rows} = ${perPage} por hoja · celda ${cellW.toFixed(1)} × ${cellH.toFixed(1)} cm${sheets}`);
+                    setChip('ok', `${cols} × ${rows} = ${perPage} por hoja · celda ${cellW.toFixed(1)} × ${cellH.toFixed(1)} cm${sheets}`);
                     return;
                 }
 
@@ -416,25 +463,79 @@
                     const h = paper.h - margin * 2;
                     const sheets = totalImgs > 0 ? ` · ${totalImgs} hoja(s)` : '';
                     setChip(w > 0 && h > 0 ? 'ok' : 'bad', w > 0 && h > 0
-                        ? `✓ 1 imagen por hoja · área ${w.toFixed(1)} × ${h.toFixed(1)} cm${sheets}`
-                        : '✕ Los márgenes ocupan toda la hoja.');
+                        ? `1 imagen por hoja · área ${w.toFixed(1)} × ${h.toFixed(1)} cm${sheets}`
+                        : 'Los márgenes ocupan toda la hoja.');
                     return;
                 }
 
                 const w = parseFloat(document.getElementById('imgWidth').value);
                 const h = parseFloat(document.getElementById('imgHeight').value);
-                if (!w || !h || w <= 0 || h <= 0) { setChip('idle', '📐 Ingresa medidas para calcular'); return; }
+                if (!w || !h || w <= 0 || h <= 0) { setChip('idle', 'Ingresa medidas para calcular'); return; }
                 const { cols, rows, perPage, uw, uh } = calcFit(paper, w, h);
                 if (perPage === 0) {
-                    setChip('bad', `✕ No cabe — máx. utilizable: ${uw.toFixed(1)} × ${uh.toFixed(1)} cm`);
+                    setChip('bad', `No cabe — máx. utilizable: ${uw.toFixed(1)} × ${uh.toFixed(1)} cm`);
                 } else {
                     const sheets = totalImgs > 0 ? ` · ${Math.ceil(totalImgs / perPage)} hoja(s)` : '';
-                    setChip('ok', `✓ ${cols} × ${rows} = ${perPage} por hoja${sheets}`);
+                    setChip('ok', `${cols} × ${rows} = ${perPage} por hoja${sheets}`);
                 }
             }
 
             function setChip(type, text) { viabilityEl.className = `viability ${type}`;
                 viabilityEl.textContent = text; }
+
+            // Con «Encajar», una foto cuya proporción no coincide con la celda se imprime
+            // MÁS CHICA que la medida pedida (quedan franjas blancas). Es la causa más
+            // común de "salen milímetros de menos": aquí se detecta y se cuantifica.
+            function updateAspectWarning() {
+                const box = document.getElementById('aspectWarn');
+                const textEl = document.getElementById('aspectWarnText');
+                const btn = document.getElementById('btnUseCover');
+                if (!box) return;
+                const w = parseFloat(document.getElementById('imgWidth').value);
+                const h = parseFloat(document.getElementById('imgHeight').value);
+                const fit = getFitMode();
+                if (layoutMode !== 'cell' || !images.length || !(w > 0) || !(h > 0) || fit === 'cover') {
+                    box.style.display = 'none';
+                    return;
+                }
+                const cellRatio = w / h;
+                let mismatched = 0;
+                let worstBandMM = 0;
+                images.forEach(img => {
+                    if (!img.naturalWidth || !img.naturalHeight) return;
+                    const rot = getEffectiveRotation(img, w, h);
+                    const rotated = rot % 180 !== 0;
+                    const ratio = rotated ? img.naturalHeight / img.naturalWidth : img.naturalWidth / img.naturalHeight;
+                    if (Math.abs(ratio - cellRatio) / cellRatio <= 0.005) return;
+                    mismatched++;
+                    // Franja blanca por lado (mm) que deja «Encajar».
+                    const band = ratio > cellRatio ? (h - w / ratio) / 2 : (w - h * ratio) / 2;
+                    worstBandMM = Math.max(worstBandMM, band * 10);
+                });
+                if (!mismatched) { box.style.display = 'none'; return; }
+                box.style.display = 'flex';
+                btn.style.display = '';
+                const label = `${w} × ${h} cm`;
+                textEl.textContent = fit === 'fill'
+                    ? `${mismatched} de ${images.length} imagen(es) no tienen la proporción ${label}: con «Estirar» llenan la medida pero se deforman.`
+                    : `${mismatched} de ${images.length} imagen(es) no tienen la proporción ${label}: con «Encajar» saldrán más chicas, hasta ${worstBandMM.toFixed(1)} mm de blanco por lado.`;
+            }
+
+            document.getElementById('btnUseCover').addEventListener('click', () => {
+                const radio = document.getElementById('fitCover');
+                radio.checked = true;
+                radio.dispatchEvent(new Event('change'));
+                updateAspectWarning();
+                toast('success', 'Rellenar: cada foto ocupa la medida exacta; se recorta el sobrante del centro.');
+            });
+
+            // Regenera la vista previa (con pausa corta) cuando cambia una medida, la hoja
+            // o la orientación. Así impresión y PDF nunca usan una composición vieja.
+            function scheduleRegen() {
+                if (!images.length || !previewInner.querySelector('.page')) return;
+                clearTimeout(regenTimer);
+                regenTimer = setTimeout(() => generateLayout({ silent: true }), 250);
+            }
 
             function updateTotalPrints() {
                 const totalCopies = parseInt(document.getElementById('copyCount').value) || 1;
@@ -444,12 +545,14 @@
 
             ['paperSize', 'imgWidth', 'imgHeight', 'marginMM', 'gapMM', 'copyCount'].forEach(id => {
                 const el = document.getElementById(id);
-                el.addEventListener('input', () => { updateViability();
+                const handler = () => {
+                    updateViability();
                     saveAllConfig();
-                    updateTotalPrints(); });
-                el.addEventListener('change', () => { updateViability();
-                    saveAllConfig();
-                    updateTotalPrints(); });
+                    updateTotalPrints();
+                    scheduleRegen();
+                };
+                el.addEventListener('input', handler);
+                el.addEventListener('change', handler);
             });
 
             document.getElementById('layoutTabs').addEventListener('click', e => {
@@ -473,12 +576,13 @@
 
             document.querySelectorAll('input[name="fitMode"]').forEach(radio => {
                 radio.addEventListener('change', () => {
+                    updateAspectWarning();
                     saveAllConfig();
                     if (images.length) generateLayout();
                 });
             });
 
-            ['chkAutoRotate', 'chkCellBorder', 'chkFilename', 'chkUseMargins', 'exportDPI', 'filenamePt'].forEach(id => {
+            ['chkAutoRotate', 'chkCellBorder', 'chkFilename', 'chkUseMargins', 'exportDPI', 'filenamePt', 'chkCenterGrid', 'chkCropMarks'].forEach(id => {
                 const el = document.getElementById(id);
                 const handler = () => {
                     updateAdvancedUI();
@@ -491,9 +595,15 @@
                 if (id === 'filenamePt') el.addEventListener('input', handler);
             });
             document.getElementById('guideColor').addEventListener('input', () => {
-                rootStyle.setProperty('--guide-color', hexToRgba(document.getElementById('guideColor').value, 0.45));
+                applyGuideColor();
                 saveAllConfig();
             });
+
+            function applyGuideColor() {
+                const hex = document.getElementById('guideColor').value;
+                rootStyle.setProperty('--guide-color', hexToRgba(hex, 0.45));
+                rootStyle.setProperty('--guide-solid', hex);
+            }
             document.getElementById('chkNumbering').addEventListener('change', () => {
                 saveAllConfig();
                 if (images.length > 0 && previewInner.querySelector('.page')) generateLayout();
@@ -559,7 +669,7 @@
             });
 
             document.getElementById('btnAutoFill').addEventListener('click', () => {
-                if (images.length === 0) { toast('error', '⚠️ Carga imágenes primero.'); return; }
+                if (images.length === 0) { toast('error', 'Carga imágenes primero.'); return; }
                 layoutMode = 'cell';
                 currentPreset = null;
                 document.querySelectorAll('.preset-chip').forEach(c => c.classList.remove('active-preset'));
@@ -589,13 +699,18 @@
                     }
                 }
                 if (best.sheets === Infinity) { toast('error', 'No se pudo calcular un ajuste automático.'); return; }
-                document.getElementById('imgWidth').value = best.w.toFixed(1);
-                document.getElementById('imgHeight').value = best.h.toFixed(1);
+                // Se redondea HACIA ABAJO a 0.1 mm: redondear hacia arriba (toFixed) podía
+                // hacer que la suma superara el área útil y se perdiera una columna o fila.
+                const floorTenthMM = v => Math.floor(v * 100 + FIT_EPS) / 100;
+                best.w = floorTenthMM(best.w);
+                best.h = floorTenthMM(best.h);
+                document.getElementById('imgWidth').value = best.w;
+                document.getElementById('imgHeight').value = best.h;
                 updateViability();
                 saveAllConfig();
                 generateLayout();
                 toast('success',
-                    `✓ ${best.cols}×${best.rows} = ${best.perPage}/hoja · ${best.w.toFixed(1)}×${best.h.toFixed(1)} cm · ${best.sheets} hoja(s)`
+                    `${best.cols}×${best.rows} = ${best.perPage}/hoja · ${best.w}×${best.h} cm · ${best.sheets} hoja(s)`
                     );
             });
 
@@ -605,14 +720,15 @@
                 const imgArr = arr.filter(f => f.type.startsWith('image/'));
                 const zipArr = arr.filter(f => f.name.toLowerCase().endsWith('.zip') || f.type.includes('zip'));
                 if (imgArr.length === 0 && zipArr.length === 0) { toast('error',
-                        '⚠️ Solo se aceptan imágenes o archivos ZIP.'); return; }
+                        'Solo se aceptan imágenes o archivos ZIP.'); return; }
                 busy = true;
                 showLoader('Procesando archivos…');
                 try {
                     const batch = [];
-                    for (const f of imgArr) {
-                        const dataUrl = await readDataURL(f);
-                        batch.push(await makeImageRecord(dataUrl, f.name));
+                    for (let i = 0; i < imgArr.length; i++) {
+                        const f = imgArr[i];
+                        setLoaderMsg(`Preparando ${i + 1} de ${imgArr.length}: ${f.name}`);
+                        batch.push(await makeImageRecord(f, f.name));
                     }
                     for (const zf of zipArr) {
                         setLoaderMsg(`Descomprimiendo ${zf.name}…`);
@@ -627,8 +743,8 @@
                             for (const { path, entry } of entries) {
                                 const ext = path.split('.').pop().toLowerCase();
                                 const mime = MIME_MAP[ext] ?? `image/${ext}`;
-                                const b64 = await entry.async('base64');
-                                batch.push(await makeImageRecord(`data:${mime};base64,${b64}`, path.split('/').pop()));
+                                const raw = await entry.async('blob');
+                                batch.push(await makeImageRecord(new Blob([raw], { type: mime }), path.split('/').pop()));
                             }
                         } catch (err) { console.error('Error ZIP:', err);
                             toast('error', `Error al leer ${zf.name}`); }
@@ -639,7 +755,7 @@
                     updateViability();
                     updateTotalPrints();
                     const n = batch.length;
-                    toast('success', `✓ ${n} imagen${n!==1?'es':''} cargada${n!==1?'s':''} · total: ${images.length}`);
+                    toast('success', `${n} imagen${n!==1?'es':''} cargada${n!==1?'s':''} · total: ${images.length}`);
                     const w = parseFloat(document.getElementById('imgWidth').value);
                     const h = parseFloat(document.getElementById('imgHeight').value);
                     if (w > 0 && h > 0) generateLayout();
@@ -647,31 +763,96 @@
                     busy = false; }
             }
 
-            function readDataURL(file) {
-                return new Promise((res, rej) => { const r = new FileReader();
-                    r.onload = e => res(e.target.result);
-                    r.onerror = rej;
-                    r.readAsDataURL(file); });
+            // ── RENDIMIENTO DE IMÁGENES ──
+            // Antes cada <img> llevaba la foto completa en base64 (data:URL): con 6 fotos
+            // y 8 copias eran ~230 MB de texto en el DOM y cada cambio tardaba segundos.
+            // Ahora cada imagen guarda:
+            //   src        → blob: URL de la foto original (solo se decodifica al imprimir/PDF)
+            //   previewSrc → copia ligera (≤1600 px) para la vista previa en pantalla
+            //   thumbSrc   → miniatura (≤240 px) para la tira lateral
+            const PREVIEW_MAX = 1600;
+            const SMALL_MAX = 480;    // fotos chicas (infantil, pasaporte, credencial)
+            const THUMB_MAX = 240;
+            let srcVersion = 0;
+
+            async function scaledBlobURL(bitmap, maxDim) {
+                const r = maxDim / Math.max(bitmap.width, bitmap.height);
+                if (r >= 1) return null;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(bitmap.width * r));
+                canvas.height = Math.max(1, Math.round(bitmap.height * r));
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.88));
+                return blob ? URL.createObjectURL(blob) : null;
             }
 
-            function makeImageRecord(dataUrl, name, remote = false) {
+            // Crea (o renueva) las copias ligeras a partir del blob original.
+            async function buildDerivedSources(record, blob) {
+                record.previewSrc = record.src;
+                record.smallSrc = record.src;
+                record.thumbSrc = record.src;
+                if (!blob) return;
+                try {
+                    const bmp = await createImageBitmap(blob);
+                    record.naturalWidth = bmp.width;
+                    record.naturalHeight = bmp.height;
+                    record.previewSrc = (await scaledBlobURL(bmp, PREVIEW_MAX)) || record.src;
+                    record.smallSrc = (await scaledBlobURL(bmp, SMALL_MAX)) || record.previewSrc;
+                    record.thumbSrc = (await scaledBlobURL(bmp, THUMB_MAX)) || record.smallSrc;
+                    bmp.close();
+                } catch (e) {
+                    // SVG/ICO u otros formatos que createImageBitmap no abre: se usa el original.
+                }
+            }
+
+            function probeSize(src, remote) {
                 return new Promise(resolve => {
                     const probe = new Image();
                     if (remote) probe.crossOrigin = 'anonymous';
-                    const done = () => resolve({
-                        dataUrl,
-                        name: name || `imagen_${Date.now()}.png`,
-                        rotation: 0,
-                        flipH: false,
-                        flipV: false,
-                        copies: 1,
-                        naturalWidth: probe.naturalWidth || 0,
-                        naturalHeight: probe.naturalHeight || 0,
-                        remote
-                    });
-                    probe.onload = done;
-                    probe.onerror = done;
-                    probe.src = dataUrl;
+                    probe.onload = () => resolve({ w: probe.naturalWidth, h: probe.naturalHeight });
+                    probe.onerror = () => resolve({ w: 0, h: 0 });
+                    probe.src = src;
+                });
+            }
+
+            // source: Blob/File (lo normal) o URL remota (cuando CORS impide descargarla).
+            async function makeImageRecord(source, name, remote = false) {
+                const isBlob = source instanceof Blob;
+                const record = {
+                    src: isBlob ? URL.createObjectURL(source) : source,
+                    previewSrc: null,
+                    thumbSrc: null,
+                    version: ++srcVersion,
+                    name: name || `imagen_${Date.now()}.png`,
+                    rotation: 0,
+                    flipH: false,
+                    flipV: false,
+                    copies: 1,
+                    naturalWidth: 0,
+                    naturalHeight: 0,
+                    remote
+                };
+                await buildDerivedSources(record, isBlob ? source : null);
+                if (!record.naturalWidth) {
+                    const size = await probeSize(record.src, remote);
+                    record.naturalWidth = size.w;
+                    record.naturalHeight = size.h;
+                }
+                return record;
+            }
+
+            // Libera las blob: URL de un registro si ninguna otra imagen (p. ej. un
+            // duplicado) las sigue usando.
+            function releaseRecord(record, others = images) {
+                ['src', 'previewSrc', 'smallSrc', 'thumbSrc'].forEach(key => {
+                    const url = record[key];
+                    if (!url || !url.startsWith('blob:')) return;
+                    const shared = others.some(o => o !== record && (o.src === url || o.previewSrc === url || o.smallSrc === url || o.thumbSrc === url));
+                    if (!shared) URL.revokeObjectURL(url);
                 });
             }
 
@@ -695,7 +876,7 @@
                     inner.addEventListener('click', () => openLightbox(img, i));
 
                     const el = document.createElement('img');
-                    el.src = img.dataUrl;
+                    el.src = img.thumbSrc || img.src;
                     el.alt = img.name;
                     el.loading = 'lazy';
                     el.style.transform = buildTransform(img);
@@ -711,7 +892,7 @@
                     const deleteBtn = document.createElement('button');
                     deleteBtn.className = 'thumb-delete-btn';
                     deleteBtn.type = 'button';
-                    deleteBtn.textContent = '🗑';
+                    deleteBtn.innerHTML = ico('trash');
                     deleteBtn.title = `Eliminar ${img.name}`;
                     deleteBtn.setAttribute('aria-label', `Eliminar ${img.name}`);
                     deleteBtn.addEventListener('click', ev => {
@@ -722,7 +903,7 @@
                     const editBtn = document.createElement('button');
                     editBtn.className = 'thumb-edit-btn';
                     editBtn.type = 'button';
-                    editBtn.textContent = '✎';
+                    editBtn.innerHTML = ico('pencil');
                     editBtn.title = 'Abrir editor';
                     editBtn.setAttribute('aria-label', `Editar ${img.name}`);
                     editBtn.addEventListener('click', ev => {
@@ -734,17 +915,17 @@
                     actions.className = 'thumb-actions';
                     const btnRotCW = document.createElement('button');
                     btnRotCW.className = 'thumb-act';
-                    btnRotCW.textContent = '↻';
+                    btnRotCW.innerHTML = ico('rotate-clockwise');
                     btnRotCW.title = 'Rotar 90°';
                     btnRotCW.addEventListener('click', ev => { ev.stopPropagation(); rotateImage(i, 90); });
                     const btnFlipH = document.createElement('button');
                     btnFlipH.className = 'thumb-act';
-                    btnFlipH.textContent = '↔';
+                    btnFlipH.innerHTML = ico('flip-vertical');
                     btnFlipH.title = 'Voltear horizontal';
                     btnFlipH.addEventListener('click', ev => { ev.stopPropagation(); flipImage(i, 'H'); });
                     const btnFlipV = document.createElement('button');
                     btnFlipV.className = 'thumb-act';
-                    btnFlipV.textContent = '↕';
+                    btnFlipV.innerHTML = ico('flip-horizontal');
                     btnFlipV.title = 'Voltear vertical';
                     btnFlipV.addEventListener('click', ev => { ev.stopPropagation(); flipImage(i, 'V'); });
                     actions.append(btnRotCW, btnFlipH, btnFlipV);
@@ -799,7 +980,7 @@
                     images.splice(targetIndex, 0, moved);
                     refreshThumbs();
                     if (previewInner.querySelector('.page')) generateLayout();
-                    toast('info', 'Orden actualizado ✓');
+                    toast('info', 'Orden actualizado');
                 }
                 dragSrcIndex = -1;
             }
@@ -811,7 +992,8 @@
             function removeImage(i, askConfirmation = false) {
                 if (i < 0 || i >= images.length) return false;
                 if (askConfirmation && !confirm(`¿Eliminar “${images[i].name}”?`)) return false;
-                images.splice(i, 1);
+                const [removed] = images.splice(i, 1);
+                releaseRecord(removed);
                 refreshThumbs();
                 updateBadge();
                 updateViability();
@@ -831,6 +1013,7 @@
             btnClear.addEventListener('click', () => {
                 if (images.length === 0) return;
                 if (!confirm(`¿Eliminar las ${images.length} imágenes cargadas?`)) return;
+                images.forEach(rec => releaseRecord(rec, []));
                 images = [];
                 refreshThumbs();
                 updateBadge();
@@ -858,7 +1041,7 @@
 
             const modalDupl = document.getElementById('modalDupl');
             document.getElementById('btnDuplSelected').addEventListener('click', () => {
-                if (images.length === 0) { toast('error', '⚠️ Carga imágenes primero.'); return; }
+                if (images.length === 0) { toast('error', 'Carga imágenes primero.'); return; }
                 document.getElementById('duplIndex').max = images.length;
                 document.getElementById('duplIndex').value = 1;
                 document.getElementById('duplCount').value = 5;
@@ -882,7 +1065,7 @@
                 updateTotalPrints();
                 if (previewInner.querySelector('.page')) generateLayout();
                 modalDupl.classList.remove('on');
-                toast('success', `✓ ${count} copia(s) creada(s) de "${src.name}"`);
+                toast('success', `${count} copia(s) creada(s) de "${src.name}"`);
             });
             modalDupl.addEventListener('click', e => { if (e.target === modalDupl) modalDupl.classList.remove('on'); });
 
@@ -890,7 +1073,7 @@
                 const idx = parseInt(document.getElementById('duplIndex').value) - 1;
                 const previewImg = document.getElementById('duplPreview');
                 if (idx >= 0 && idx < images.length) {
-                    previewImg.src = images[idx].dataUrl;
+                    previewImg.src = images[idx].thumbSrc || images[idx].src;
                     previewImg.style.display = 'block';
                 } else {
                     previewImg.style.display = 'none';
@@ -902,12 +1085,19 @@
                 images.forEach(img => { img.rotation = ((img.rotation || 0) + 90) % 360; });
                 refreshThumbs();
                 if (previewInner.querySelector('.page')) generateLayout();
-                toast('info', 'Todas las imágenes rotadas 90° ↻');
+                toast('info', 'Todas las imágenes rotadas 90°');
             });
 
-            btnGenerate.addEventListener('click', generateLayout);
+            btnGenerate.addEventListener('click', () => generateLayout());
             btnPrint.addEventListener('click', () => {
-                toast('info', 'En la ventana de impresión selecciona Tamaño real o escala 100%; no uses Ajustar.');
+                // Se reafirman el @page y la calibración justo antes de imprimir: otra
+                // herramienta (póster, calibración) pudo haber dejado su propio tamaño.
+                if (lastPageRule) injectPageRule(lastPageRule.w, lastPageRule.h);
+                applyCalibrationCSS();
+                const prof = calActiveProfile();
+                toast('info', prof
+                    ? `Calibración «${prof.name}» activa. En el diálogo usa Escala 100% / Tamaño real y márgenes Ninguno.`
+                    : 'En la ventana de impresión selecciona Tamaño real o escala 100% y márgenes Ninguno; no uses Ajustar.');
                 setTimeout(() => window.print(), 250);
             });
 
@@ -918,25 +1108,36 @@
                 return result;
             }
 
-            function generateLayout() {
+            // Marca la composición actual como no válida (medidas que no caben, etc.).
+            function invalidateLayout() {
+                statsSection.style.display = 'none';
+                btnPrint.disabled = true;
+                btnExportPDF.disabled = true;
+            }
+
+            function generateLayout(opts = {}) {
+                const silent = !!opts.silent;
+                const say = (type, msg) => { if (!silent) toast(type, msg); };
                 const effectiveImages = getEffectiveImages();
-                if (effectiveImages.length === 0) { toast('error', '⚠️ Carga imágenes primero.'); return; }
+                if (effectiveImages.length === 0) { say('error', 'Carga imágenes primero.'); return; }
                 const baseW = parseFloat(document.getElementById('imgWidth').value);
                 const baseH = parseFloat(document.getElementById('imgHeight').value);
                 const paper = getPaper();
                 const margin = getMarginCM();
                 const gap = getGapCM();
+                updateAspectWarning();
 
                 if (layoutMode === 'mosaic') {
-                    generateMosaicLayout(effectiveImages, paper, margin, gap);
+                    generateMosaicLayout(effectiveImages, paper, margin, gap, say);
                     return;
                 }
                 if (layoutMode === 'one') {
-                    generateOnePerPageLayout(effectiveImages, paper, margin, gap);
+                    generateOnePerPageLayout(effectiveImages, paper, margin, gap, say);
                     return;
                 }
                 if (!baseW || !baseH || baseW <= 0 || baseH <= 0) {
-                    toast('error', '⚠️ Ingresa medidas válidas en cm.');
+                    say('error', 'Ingresa medidas válidas en cm.');
+                    invalidateLayout();
                     return;
                 }
 
@@ -946,78 +1147,108 @@
                     imgH = baseH * credScale; }
                 const { cols, rows, perPage } = calcFit(paper, imgW, imgH);
                 if (perPage === 0 && currentPreset !== 'credencial') {
-                    toast('error', '✕ Las medidas no caben.');
-                    statsSection.style.display = 'none';
-                    btnPrint.disabled = true;
-                    btnExportPDF.disabled = true;
+                    say('error', 'Las medidas no caben.');
+                    invalidateLayout();
                     return;
                 }
                 if (currentPreset === 'credencial') generateCredencialLayout(effectiveImages, paper, margin, baseW,
-                    baseH);
+                    baseH, say);
                 else if (currentPreset === 'infantil') generateInfantilLayout(effectiveImages, paper, margin, baseW,
-                    baseH);
+                    baseH, say);
                 else generateStandardLayout(effectiveImages, paper, margin, imgW, imgH, cols, rows, perPage, gap);
             }
 
-            function generateMosaicLayout(effectiveImages, paper, margin, gap) {
+            function generateMosaicLayout(effectiveImages, paper, margin, gap, say) {
                 const { rows, cols, cellW, cellH, perPage } = getMosaicMetrics();
                 if (cellW <= 0 || cellH <= 0) {
-                    toast('error', '✕ La cuadrícula no deja espacio útil.');
+                    say('error', 'La cuadrícula no deja espacio útil.');
+                    invalidateLayout();
                     return;
                 }
                 generateStandardLayout(effectiveImages, paper, margin, cellW, cellH, cols, rows, perPage, gap);
             }
 
-            function generateOnePerPageLayout(effectiveImages, paper, margin, gap) {
+            function generateOnePerPageLayout(effectiveImages, paper, margin, gap, say) {
                 const cellW = paper.w - margin * 2;
                 const cellH = paper.h - margin * 2;
                 if (cellW <= 0 || cellH <= 0) {
-                    toast('error', '✕ Los márgenes no dejan espacio útil.');
+                    say('error', 'Los márgenes no dejan espacio útil.');
+                    invalidateLayout();
                     return;
                 }
                 generateStandardLayout(effectiveImages, paper, margin, cellW, cellH, 1, 1, 1, gap);
             }
 
-            function generateStandardLayout(effectiveImages, paper, margin, imgW, imgH, cols, rows, perPage, gap) {
-                const totalSheets = Math.ceil(effectiveImages.length / perPage);
+            // Variables CSS y @page comunes a todas las composiciones.
+            let lastPageRule = null;
+            function preparePageStyles(paper, margin, gap) {
                 rootStyle.setProperty('--page-width', paper.cssW);
                 rootStyle.setProperty('--page-height', paper.cssH);
                 rootStyle.setProperty('--page-margin', `${margin}cm`);
                 rootStyle.setProperty('--page-gap', `${gap}cm`);
-                rootStyle.setProperty('--guide-color', hexToRgba(document.getElementById('guideColor').value, 0.45));
+                applyGuideColor();
                 injectPageRule(paper.cssW, paper.cssH);
-                const showNumbers = document.getElementById('chkNumbering').checked;
+                lastPageRule = { w: paper.cssW, h: paper.cssH };
+                applyCalibrationCSS();
                 previewInner.innerHTML = '';
                 if (printWatermark) printWatermark.classList.add('hidden');
+            }
+
+            // Cada hoja es un lienzo de medidas físicas. Todo su contenido vive en
+            // .page-content con posición ABSOLUTA en cm: no hay flex-wrap ni redondeos
+            // de maquetación que puedan mover o saltar una celda. La calibración de la
+            // impresora se aplica a .page-content solo al imprimir.
+            function createPage(p, totalSheets, paper, extraClass = '') {
+                const wrap = createPageWrap(p, totalSheets);
+                const page = document.createElement('div');
+                page.className = `page abs-layout ${extraClass}`.trim();
+                page.dataset.paperW = String(paper.w);
+                page.dataset.paperH = String(paper.h);
+                const content = document.createElement('div');
+                content.className = 'page-content';
+                content.style.width = sCm(paper.w);
+                content.style.height = sCm(paper.h);
+                page.appendChild(content);
+                wrap.appendChild(page);
+                previewInner.appendChild(wrap);
+                return { page, content };
+            }
+
+            function generateStandardLayout(effectiveImages, paper, margin, imgW, imgH, cols, rows, perPage, gap) {
+                const totalSheets = Math.ceil(effectiveImages.length / perPage);
+                preparePageStyles(paper, margin, gap);
+                const showNumbers = document.getElementById('chkNumbering').checked;
+                // El origen se calcula con la cuadrícula COMPLETA: todas las hojas, incluida
+                // la última aunque vaya incompleta, quedan en las mismas posiciones (ideal
+                // para cortar varias hojas apiladas en guillotina).
+                const origin = getGridOrigin(paper, margin, cols, rows, imgW, imgH, gap);
                 let idx = 0;
                 for (let p = 0; p < totalSheets; p++) {
-                    const wrap = createPageWrap(p, totalSheets);
-                    const page = document.createElement('div');
-                    page.className = 'page';
+                    const { content } = createPage(p, totalSheets, paper);
+                    const rects = [];
                     for (let i = 0; i < perPage && idx < effectiveImages.length; i++, idx++) {
                         const col = i % cols;
                         const row = Math.floor(i / cols);
-                        const xCm = margin + col * (imgW + gap);
-                        const yCm = margin + row * (imgH + gap);
-                        const container = makeImgContainer(
+                        const xCm = origin.x + col * (imgW + gap);
+                        const yCm = origin.y + row * (imgH + gap);
+                        content.appendChild(makeImgContainer(
                             effectiveImages[idx], imgW, imgH, idx, showNumbers, xCm, yCm
-                        );
-                        page.appendChild(container);
+                        ));
+                        rects.push({ x: xCm, y: yCm, w: imgW, h: imgH });
                     }
-                    wrap.appendChild(page);
-                    previewInner.appendChild(wrap);
+                    drawCutGuides(content, rects, paper);
                 }
                 finishLayout(effectiveImages, perPage, totalSheets);
             }
 
-            function generateCredencialLayout(effectiveImages, paper, margin, baseW, baseH) {
+            function generateCredencialLayout(effectiveImages, paper, margin, baseW, baseH, say) {
                 const scaledW = baseW * credScale;
                 const scaledH = baseH * credScale;
                 const gap = Math.max(getGapCM(), 0.5);
                 const usableW = paper.w - margin * 2;
                 const usableH = paper.h - margin * 2;
-                const fitsSide = scaledW * 2 + gap <= usableW && scaledH <= usableH;
-                const fitsStack = scaledH * 2 + gap <= usableH && scaledW <= usableW;
+                const fitsSide = scaledW * 2 + gap <= usableW + FIT_EPS && scaledH <= usableH + FIT_EPS;
+                const fitsStack = scaledH * 2 + gap <= usableH + FIT_EPS && scaledW <= usableW + FIT_EPS;
                 // Si la disposición elegida no deja dos credenciales por hoja pero la otra sí
                 // (p. ej. 150% / 200% en carta), se usa la que las acomoda juntas en la misma hoja.
                 let disp = credDisposition;
@@ -1026,77 +1257,126 @@
                 const perPage = (fitsSide || fitsStack) ? 2 : 1;
                 const totalSheets = Math.ceil(effectiveImages.length / perPage);
 
-                if (scaledW > usableW || scaledH > usableH) {
-                    toast('error', `✕ La credencial ampliada (${scaledW.toFixed(1)} × ${scaledH.toFixed(1)} cm) no cabe en el área útil.`);
+                if (scaledW > usableW + FIT_EPS || scaledH > usableH + FIT_EPS) {
+                    say('error', `La credencial ampliada (${scaledW.toFixed(1)} × ${scaledH.toFixed(1)} cm) no cabe en el área útil.`);
+                    invalidateLayout();
                     return;
                 }
 
-                rootStyle.setProperty('--page-width', paper.cssW);
-                rootStyle.setProperty('--page-height', paper.cssH);
-                rootStyle.setProperty('--page-margin', `${margin}cm`);
-                rootStyle.setProperty('--page-gap', `${gap}cm`);
-                rootStyle.setProperty('--guide-color', hexToRgba(document.getElementById('guideColor').value, 0.45));
-                injectPageRule(paper.cssW, paper.cssH);
+                preparePageStyles(paper, margin, gap);
                 const showNumbers = document.getElementById('chkNumbering').checked;
-                previewInner.innerHTML = '';
-                if (printWatermark) printWatermark.classList.add('hidden');
                 let idx = 0;
 
+                // El grupo se calcula con las tarjetas que caben por hoja (perPage),
+                // así una tarjeta sola en la última hoja queda en el mismo lugar.
+                const groupW = disp === 'h-side' ? perPage * scaledW + (perPage - 1) * gap : scaledW;
+                const groupH = disp === 'v-stack' ? perPage * scaledH + (perPage - 1) * gap : scaledH;
+                // Siempre centradas horizontalmente.
+                // Lado a lado al 100%: parte superior de la hoja (respeta el margen).
+                // Arriba/Abajo y ampliaciones de 150% / 200%: centradas también en vertical.
+                const startX = (paper.w - groupW) / 2;
+                const startY = (disp === 'h-side' && credScale <= 1 && perPage === 2)
+                    ? margin
+                    : (paper.h - groupH) / 2;
+
                 for (let p = 0; p < totalSheets; p++) {
-                    const wrap = createPageWrap(p, totalSheets);
-                    const page = document.createElement('div');
-                    page.className = 'page credencial-mode';
-                    page.style.position = 'relative';
-
+                    const { content } = createPage(p, totalSheets, paper, 'credencial-mode');
                     const pageItemCount = Math.min(perPage, effectiveImages.length - idx);
-                    // El grupo se calcula con las tarjetas que caben por hoja (perPage),
-                    // así una tarjeta sola en la última hoja queda en el mismo lugar.
-                    const groupW = disp === 'h-side'
-                        ? perPage * scaledW + (perPage - 1) * gap
-                        : scaledW;
-                    const groupH = disp === 'v-stack'
-                        ? perPage * scaledH + (perPage - 1) * gap
-                        : scaledH;
-                    // Siempre centradas horizontalmente.
-                    // Lado a lado al 100%: parte superior de la hoja (respeta el margen).
-                    // Arriba/Abajo y ampliaciones de 150% / 200%: centradas también en vertical.
-                    const startX = (paper.w - groupW) / 2;
-                    const startY = (disp === 'h-side' && credScale <= 1 && perPage === 2)
-                        ? margin
-                        : (paper.h - groupH) / 2;
-
+                    const rects = [];
                     for (let j = 0; j < pageItemCount && idx < effectiveImages.length; j++, idx++) {
                         const xCm = disp === 'h-side' ? startX + j * (scaledW + gap) : startX;
                         const yCm = disp === 'v-stack' ? startY + j * (scaledH + gap) : startY;
-                        const cell = makeImgContainer(
+                        content.appendChild(makeImgContainer(
                             effectiveImages[idx], scaledW, scaledH, idx, showNumbers, xCm, yCm
-                        );
-                        // Posición absoluta exacta: vista previa, impresión y PDF coinciden.
-                        cell.style.position = 'absolute';
-                        cell.style.left = `${xCm}cm`;
-                        cell.style.top = `${yCm}cm`;
-                        page.appendChild(cell);
+                        ));
+                        rects.push({ x: xCm, y: yCm, w: scaledW, h: scaledH });
                     }
-                    wrap.appendChild(page);
-                    previewInner.appendChild(wrap);
+                    // Credencial: solo la guía de corte de la tarjeta, sin marcas en las esquinas.
+                    drawCutGuides(content, rects, paper, { marks: false });
                 }
                 finishLayout(effectiveImages, perPage, totalSheets);
             }
 
-            function generateInfantilLayout(effectiveImages, paper, margin, baseW, baseH) {
+            function generateInfantilLayout(effectiveImages, paper, margin, baseW, baseH, say) {
                 const desired = parseInt(document.getElementById('infantilCount').value) || effectiveImages.length;
                 const imgW = baseW;
                 const imgH = baseH;
                 const gap = getGapCM();
-                const uw = paper.w - margin * 2;
-                const uh = paper.h - margin * 2;
-                const cols = Math.floor((uw + gap) / (imgW + gap));
-                const rows = Math.floor((uh + gap) / (imgH + gap));
-                const perPage = cols * rows;
-                if (perPage === 0) { toast('error', '✕ Las fotos infantiles no caben.'); return; }
+                const { cols, rows, perPage } = calcFit(paper, imgW, imgH);
+                if (perPage === 0) { say('error', 'Las fotos infantiles no caben.'); invalidateLayout(); return; }
                 const finalImages = [];
                 for (let i = 0; i < desired; i++) finalImages.push(effectiveImages[i % effectiveImages.length]);
                 generateStandardLayout(finalImages, paper, margin, imgW, imgH, cols, rows, perPage, gap);
+            }
+
+            // ── GUÍAS Y MARCAS DE CORTE ──
+            // • Guía de celda: línea CENTRADA sobre el borde exacto de la foto (mitad
+            //   adentro, mitad afuera): 1 px en pantalla y 0.1 mm al imprimir, igual que en
+            //   el PDF. Cortando por el centro de la línea la foto queda de la medida exacta.
+            // • Marcas de corte: prolongan cada línea de corte en el margen, fuera de la
+            //   imagen, como en imprenta. No tocan la foto.
+            const MARK_GAP = 0.1;   // cm de separación entre la foto y la marca
+            const MARK_LEN = 0.5;   // cm de largo máximo de la marca
+            const MARK_MIN = 0.15;  // cm mínimos para que valga la pena dibujarla
+
+            function drawCutGuides(content, rects, paper, opts = {}) {
+                if (!rects.length) return;
+                const withMarks = opts.marks !== false && document.getElementById('chkCropMarks').checked;
+                if (document.getElementById('chkCellBorder').checked) {
+                    rects.forEach(r => {
+                        const g = document.createElement('div');
+                        g.className = 'cut-guide';
+                        // --gw = grosor de la guía (1 px en pantalla, 0.1 mm al imprimir).
+                        g.style.left = `calc(${sCm(r.x)} - var(--gw) / 2)`;
+                        g.style.top = `calc(${sCm(r.y)} - var(--gw) / 2)`;
+                        g.style.width = `calc(${sCm(r.w)} + var(--gw))`;
+                        g.style.height = `calc(${sCm(r.h)} + var(--gw))`;
+                        content.appendChild(g);
+                    });
+                }
+                if (withMarks) {
+                    computeCropMarks(rects, paper).forEach(m => {
+                        const el = document.createElement('div');
+                        el.className = `crop-mark ${m.x1 === m.x2 ? 'v' : 'h'}`;
+                        el.dataset.x1 = m.x1; el.dataset.y1 = m.y1;
+                        el.dataset.x2 = m.x2; el.dataset.y2 = m.y2;
+                        if (m.x1 === m.x2) {
+                            el.style.left = `calc(${sCm(m.x1)} - var(--gw) / 2)`;
+                            el.style.top = sCm(m.y1);
+                            el.style.height = sCm(m.y2 - m.y1);
+                        } else {
+                            el.style.top = `calc(${sCm(m.y1)} - var(--gw) / 2)`;
+                            el.style.left = sCm(m.x1);
+                            el.style.width = sCm(m.x2 - m.x1);
+                        }
+                        content.appendChild(el);
+                    });
+                }
+            }
+
+            // Devuelve segmentos {x1,y1,x2,y2} en cm, solo dentro del margen exterior.
+            function computeCropMarks(rects, paper) {
+                const uniq = arr => Array.from(new Set(arr.map(v => Math.round(v * 1e5) / 1e5))).sort((a, b) => a - b);
+                const minX = Math.min(...rects.map(r => r.x));
+                const minY = Math.min(...rects.map(r => r.y));
+                const maxX = Math.max(...rects.map(r => r.x + r.w));
+                const maxY = Math.max(...rects.map(r => r.y + r.h));
+                const xs = uniq(rects.flatMap(r => [r.x, r.x + r.w]));
+                const ys = uniq(rects.flatMap(r => [r.y, r.y + r.h]));
+                const marks = [];
+                const topEnd = minY - MARK_GAP, topStart = Math.max(0, topEnd - MARK_LEN);
+                const botStart = maxY + MARK_GAP, botEnd = Math.min(paper.h, botStart + MARK_LEN);
+                const leftEnd = minX - MARK_GAP, leftStart = Math.max(0, leftEnd - MARK_LEN);
+                const rightStart = maxX + MARK_GAP, rightEnd = Math.min(paper.w, rightStart + MARK_LEN);
+                xs.forEach(x => {
+                    if (topEnd - topStart >= MARK_MIN) marks.push({ x1: x, y1: topStart, x2: x, y2: topEnd });
+                    if (botEnd - botStart >= MARK_MIN) marks.push({ x1: x, y1: botStart, x2: x, y2: botEnd });
+                });
+                ys.forEach(y => {
+                    if (leftEnd - leftStart >= MARK_MIN) marks.push({ x1: leftStart, y1: y, x2: leftEnd, y2: y });
+                    if (rightEnd - rightStart >= MARK_MIN) marks.push({ x1: rightStart, y1: y, x2: rightEnd, y2: y });
+                });
+                return marks;
             }
 
             function getEffectiveRotation(imgData, cellW, cellH) {
@@ -1115,15 +1395,14 @@
             function makeImgContainer(imgData, w, h, globalIdx, showNumbers, xCm = null, yCm = null) {
                 const container = document.createElement('div');
                 container.className = 'image-cell';
-                container.style.width = `${w}cm`;
-                container.style.height = `${h}cm`;
-
-                // La guía se dibuja dentro de la celda sin consumir ancho o alto.
-                // Así una foto de 2.5 × 3 cm conserva exactamente esas medidas.
-                container.style.border = 'none';
-                container.style.boxShadow = document.getElementById('chkCellBorder').checked
-                    ? 'inset 0 0 0 1px var(--guide-color)'
-                    : 'none';
+                container.style.width = sCm(w);
+                container.style.height = sCm(h);
+                if (Number.isFinite(xCm) && Number.isFinite(yCm)) {
+                    // Posición absoluta exacta: vista previa, impresión y PDF coinciden.
+                    container.style.position = 'absolute';
+                    container.style.left = sCm(xCm);
+                    container.style.top = sCm(yCm);
+                }
 
                 // Medidas y posición físicas usadas por el exportador PDF directo.
                 container.dataset.widthCm = String(w);
@@ -1132,32 +1411,44 @@
                 if (Number.isFinite(xCm)) container.dataset.xCm = String(xCm);
                 if (Number.isFinite(yCm)) container.dataset.yCm = String(yCm);
 
-                const imgEl = document.createElement('img');
                 const effectiveRotation = getEffectiveRotation(imgData, w, h);
                 const rotated = effectiveRotation % 180 !== 0;
-                imgEl.src = imgData.dataUrl;
-                imgEl.className = 'print-image';
-                imgEl.style.width = `${rotated ? h : w}cm`;
-                imgEl.style.height = `${rotated ? w : h}cm`;
                 const fitMode = getFitMode();
-                imgEl.style.objectFit = fitMode;
-                imgEl.style.transform = buildTransform(imgData, effectiveRotation, true);
-                imgEl.loading = 'lazy';
-                imgEl.alt = imgData.name;
-                imgEl.dataset.imageIndex = images.indexOf(imgData);
-                // Guardamos los datos exactos de composición para que el exportador PDF
-                // no dependa de cómo html2canvas interprete object-fit o transform.
-                imgEl.dataset.effectiveRotation = String(effectiveRotation);
-                imgEl.dataset.fitMode = fitMode;
-                imgEl.addEventListener('click', () => openLightbox(imgData, images.indexOf(imgData)));
-                container.appendChild(imgEl);
+                const imageIndex = images.indexOf(imgData);
+                // Dos <img> con la misma geometría: la copia ligera se ve en pantalla y la
+                // foto original solo se decodifica al imprimir (display:none en pantalla).
+                const makeImg = (src, cls) => {
+                    const el = document.createElement('img');
+                    el.src = src;
+                    el.className = `print-image ${cls}`;
+                    el.style.width = sCm(rotated ? h : w);
+                    el.style.height = sCm(rotated ? w : h);
+                    el.style.objectFit = fitMode;
+                    el.style.transform = buildTransform(imgData, effectiveRotation, true);
+                    el.alt = imgData.name;
+                    el.draggable = false;
+                    // Datos exactos de composición para el exportador PDF.
+                    el.dataset.imageIndex = imageIndex;
+                    el.dataset.effectiveRotation = String(effectiveRotation);
+                    el.dataset.fitMode = fitMode;
+                    return el;
+                };
+                // En pantalla, la copia más chica que se vea nítida: una foto de ≤ 6 cm
+                // (×2 en pantallas de alta densidad) nunca necesita más de 480 px.
+                const dpr = Math.min(2, window.devicePixelRatio || 1);
+                const small = Math.max(w, h) * dpr <= 6 && imgData.smallSrc;
+                const screenImg = makeImg(small ? imgData.smallSrc : (imgData.previewSrc || imgData.src), 'screen-img');
+                screenImg.decoding = 'async';
+                screenImg.addEventListener('click', () => openLightbox(imgData, images.indexOf(imgData)));
+                const printImg = makeImg(imgData.src, 'print-img');
+                container.append(screenImg, printImg);
 
                 if (document.getElementById('chkFilename').checked) {
                     const filename = document.createElement('span');
                     filename.className = 'img-filename';
                     filename.textContent = imgData.name;
                     filename.title = imgData.name;
-                    filename.style.fontSize = `${parseInt(document.getElementById('filenamePt').value) || 8}pt`;
+                    filename.style.fontSize = `${(parseInt(document.getElementById('filenamePt').value) || 8) * PC_SCALE}pt`;
                     container.appendChild(filename);
                 }
 
@@ -1165,8 +1456,8 @@
                     const num = document.createElement('span');
                     num.className = 'img-number';
                     num.textContent = globalIdx + 1;
-                    num.style.bottom = document.getElementById('chkFilename').checked ? '18px' : '2px';
-                    num.style.right = '3px';
+                    num.style.bottom = sPx(document.getElementById('chkFilename').checked ? 18 : 2);
+                    num.style.right = sPx(3);
                     container.appendChild(num);
                 }
                 return container;
@@ -1201,6 +1492,37 @@
                 document.head.appendChild(s);
             }
 
+            // ── CALIBRACIÓN DE IMPRESORA ──
+            // Modelo por eje: posición_impresa = k · posición_pedida + b
+            //   k = escala real de la impresora (p. ej. 0.994 si encoge 0.6 %)
+            //   b = desfase del papel en cm (p. ej. +0.08 si todo sale 0.8 mm a la derecha)
+            // Para que salga exacto se dibuja en x' = (x − b) / k, que en CSS es
+            //   translate(−b/k) scale(1/k) con origen en la esquina superior izquierda.
+            // Se guarda un juego de valores por orientación, porque al girar la hoja el
+            // controlador intercambia ejes y bordes de referencia.
+            function calCorrection(profile = calActiveProfile(), orient = orientation) {
+                if (!profile) return null;
+                const slot = profile[orient];
+                if (slot) {
+                    return { sx: 1 / slot.kx, sy: 1 / slot.ky, tx: -slot.bx / slot.kx, ty: -slot.by / slot.ky, exact: true };
+                }
+                const other = profile[orient === 'portrait' ? 'landscape' : 'portrait'];
+                if (!other) return null;
+                // Sin medición en esta orientación: se usa solo la escala (ejes intercambiados).
+                return { sx: 1 / other.ky, sy: 1 / other.kx, tx: 0, ty: 0, exact: false };
+            }
+
+            function applyCalibrationCSS() {
+                const c = calCorrection();
+                const k = 1 / PC_SCALE;
+                rootStyle.setProperty('--pc-s', String(PC_SCALE));
+                rootStyle.setProperty('--pc-screen', `scale(${k})`);
+                rootStyle.setProperty('--pc-print', c
+                    ? `translate(${c.tx.toFixed(5)}cm, ${c.ty.toFixed(5)}cm) scale(${(c.sx * k).toFixed(8)}, ${(c.sy * k).toFixed(8)})`
+                    : `scale(${k})`);
+                updateCalInfo();
+            }
+
             // ── EDITOR DE IMAGEN / LIGHTBOX ──
             function openLightbox(imgObj, globalIdx) {
                 if (!imgObj) return;
@@ -1215,7 +1537,7 @@
                 cropRectEl.style.display = 'none';
                 cropToolbar.classList.remove('on');
                 lbApplyCrop.style.display = 'none';
-                lbCropMode.textContent = '✂ Recortar';
+                lbCropMode.innerHTML = ico('crop') + ' Recortar';
                 lbTitle.textContent = imgObj.name || 'Editor de imagen';
                 lightbox.classList.add('on');
                 drawLightboxCanvas();
@@ -1286,7 +1608,7 @@
             async function drawLightboxCanvas() {
                 if (!lbImageObj) return;
                 try {
-                    const img = await loadImageElement(lbImageObj.dataUrl, lbImageObj.remote);
+                    const img = await loadImageElement(lbImageObj.src, lbImageObj.remote);
                     const maxW = Math.min(window.innerWidth * 0.86, 1400);
                     const maxH = Math.min(window.innerHeight * 0.62, 850);
                     drawTransformedToCanvas(img, lbCanvas, maxW, maxH);
@@ -1344,6 +1666,12 @@
                 const value = cropRatioSelect.value;
                 if (value === 'free') return null;
                 if (value === 'original') return lbCanvas.width / lbCanvas.height;
+                if (value === 'cell') {
+                    // Proporción exacta de la medida de «Tamaño por imagen».
+                    const w = parseFloat(document.getElementById('imgWidth').value);
+                    const h = parseFloat(document.getElementById('imgHeight').value);
+                    return w > 0 && h > 0 ? w / h : null;
+                }
                 const parsed = parseFloat(value);
                 return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
             }
@@ -1386,12 +1714,12 @@
             lbCropMode.addEventListener('click', () => {
                 cropMode = !cropMode;
                 if (cropMode) {
-                    lbCropMode.textContent = '✂ Cancelar recorte';
+                    lbCropMode.innerHTML = ico('x') + ' Cancelar recorte';
                     lbApplyCrop.style.display = 'inline-flex';
                     cropToolbar.classList.add('on');
                     resetCropSelection();
                 } else {
-                    lbCropMode.textContent = '✂ Recortar';
+                    lbCropMode.innerHTML = ico('crop') + ' Recortar';
                     lbApplyCrop.style.display = 'none';
                     cropToolbar.classList.remove('on');
                     cropRectEl.style.display = 'none';
@@ -1408,7 +1736,7 @@
                     return;
                 }
                 try {
-                    const img = await loadImageElement(lbImageObj.dataUrl, lbImageObj.remote);
+                    const img = await loadImageElement(lbImageObj.src, lbImageObj.remote);
                     const fullCanvas = document.createElement('canvas');
                     drawTransformedToCanvas(img, fullCanvas);
                     const scaleX = fullCanvas.width / lbCanvas.width;
@@ -1421,9 +1749,13 @@
                     cropCanvas.width = sw;
                     cropCanvas.height = sh;
                     cropCanvas.getContext('2d').drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
-                    const newDataUrl = cropCanvas.toDataURL('image/png');
-
-                    lbImageObj.dataUrl = newDataUrl;
+                    const croppedBlob = await new Promise(res => cropCanvas.toBlob(res, 'image/png'));
+                    if (!croppedBlob) throw new Error('No se pudo generar el recorte');
+                    // Los duplicados comparten la foto original: solo se libera si nadie más la usa.
+                    releaseRecord(lbImageObj);
+                    lbImageObj.src = URL.createObjectURL(croppedBlob);
+                    lbImageObj.version = ++srcVersion;
+                    await buildDerivedSources(lbImageObj, croppedBlob);
                     lbImageObj.rotation = 0;
                     lbImageObj.flipH = false;
                     lbImageObj.flipV = false;
@@ -1438,11 +1770,11 @@
                     cropRectEl.style.display = 'none';
                     cropToolbar.classList.remove('on');
                     lbApplyCrop.style.display = 'none';
-                    lbCropMode.textContent = '✂ Recortar';
+                    lbCropMode.innerHTML = ico('crop') + ' Recortar';
                     refreshThumbs();
                     if (previewInner.querySelector('.page')) generateLayout();
                     await drawLightboxCanvas();
-                    toast('success', `✓ Recorte aplicado en ${sw} × ${sh} px.`);
+                    toast('success', `Recorte aplicado en ${sw} × ${sh} px.`);
                 } catch (err) {
                     console.error('Error al recortar:', err);
                     toast('error', 'No fue posible recortar esta imagen. Una imagen remota puede estar bloqueada por CORS.');
@@ -1592,7 +1924,7 @@
             }
 
             async function createExactPDFImageData(imgData, widthMM, heightMM, dpi, effectiveRotation, fitMode) {
-                const source = await loadImageElement(imgData.dataUrl, imgData.remote);
+                const source = await loadImageElement(imgData.src, imgData.remote);
                 const canvas = document.createElement('canvas');
                 const targetW = Math.max(1, Math.round(widthMM / 25.4 * dpi));
                 const targetH = Math.max(1, Math.round(heightMM / 25.4 * dpi));
@@ -1699,34 +2031,59 @@
 
                 if (document.getElementById('chkCellBorder').checked) {
                     const guideRGB = blendWithWhite(hexToRgb(document.getElementById('guideColor').value), 0.55);
-                    const lineWidthMM = 0.10;
                     pdf.setDrawColor(...guideRGB);
-                    pdf.setLineWidth(lineWidthMM);
-                    // La línea queda dentro de la medida indicada; no agranda ni reduce la celda.
-                    pdf.rect(
-                        xMM + lineWidthMM / 2,
-                        yMM + lineWidthMM / 2,
-                        Math.max(0.01, widthMM - lineWidthMM),
-                        Math.max(0.01, heightMM - lineWidthMM),
-                        'S'
-                    );
+                    pdf.setLineWidth(0.1);
+                    // El trazo de PDF va centrado sobre la ruta: la línea queda MITAD adentro y
+                    // MITAD afuera del borde exacto, igual que en la impresión directa.
+                    pdf.rect(xMM, yMM, widthMM, heightMM, 'S');
                 }
+            }
+
+            function drawPDFCropMarks(pdf, page, mapPoint) {
+                const marks = page.querySelectorAll('.crop-mark');
+                if (!marks.length) return;
+                pdf.setDrawColor(...hexToRgb(document.getElementById('guideColor').value));
+                pdf.setLineWidth(0.1);
+                marks.forEach(m => {
+                    const a = mapPoint(parseFloat(m.dataset.x1) * 10, parseFloat(m.dataset.y1) * 10);
+                    const b = mapPoint(parseFloat(m.dataset.x2) * 10, parseFloat(m.dataset.y2) * 10);
+                    pdf.line(a.x, a.y, b.x, b.y);
+                });
             }
 
             btnExportPDF.addEventListener('click', async () => {
                 const pages = Array.from(previewInner.querySelectorAll('.page'));
                 if (pages.length === 0) { toast('error', 'Genera la vista previa primero.'); return; }
                 btnExportPDF.disabled = true;
-                btnExportPDF.textContent = '⏳ Generando PDF…';
+                btnExportPDF.textContent = 'Generando PDF…';
                 showLoader('Preparando PDF con medidas exactas…');
 
                 try {
                     const { jsPDF } = window.jspdf;
-                    const paper = getPaper();
+                    // La hoja se toma de la composición dibujada, no del selector: si alguien
+                    // cambió la hoja sin redistribuir, el PDF sigue coincidiendo con la vista.
+                    const current = getPaper();
+                    const paper = {
+                        w: parseFloat(pages[0].dataset.paperW) || current.w,
+                        h: parseFloat(pages[0].dataset.paperH) || current.h
+                    };
                     const paperWMM = paper.w * 10;
                     const paperHMM = paper.h * 10;
                     const pageOrientation = paperWMM > paperHMM ? 'landscape' : 'portrait';
                     const dpi = parseInt(document.getElementById('exportDPI').value) || 300;
+
+                    // Calibración opcional (solo si el perfil lo indica para PDF).
+                    const prof = calActiveProfile();
+                    const cal = prof && prof.applyPdf ? calCorrection(prof, pageOrientation) : null;
+                    const mapPoint = (x, y) => cal
+                        ? { x: cal.tx * 10 + cal.sx * x, y: cal.ty * 10 + cal.sy * y }
+                        : { x, y };
+                    const mapRect = r => {
+                        if (!cal) return r;
+                        const p = mapPoint(r.xMM, r.yMM);
+                        return { xMM: p.x, yMM: p.y, widthMM: r.widthMM * cal.sx, heightMM: r.heightMM * cal.sy };
+                    };
+
                     const pdf = new jsPDF({
                         orientation: pageOrientation,
                         unit: 'mm',
@@ -1771,27 +2128,30 @@
                             const imgData = images[imageIndex];
                             if (!imgData) continue;
 
-                            const placement = getExactCellPlacementMM(page, cell, paper);
+                            const exact = getExactCellPlacementMM(page, cell, paper);
+                            const placement = mapRect(exact);
                             const effectiveRotation = parseInt(imgEl.dataset.effectiveRotation, 10) || 0;
                             const fitMode = imgEl.dataset.fitMode || getFitMode();
+                            // La imagen se rasteriza con la medida NOMINAL (sin calibración) para
+                            // que la caché y la nitidez no dependan del perfil de impresora.
                             const cacheKey = [
                                 imageIndex,
-                                placement.widthMM.toFixed(4),
-                                placement.heightMM.toFixed(4),
+                                exact.widthMM.toFixed(4),
+                                exact.heightMM.toFixed(4),
                                 dpi,
                                 effectiveRotation,
                                 fitMode,
                                 imgData.flipH ? 1 : 0,
                                 imgData.flipV ? 1 : 0,
-                                imgData.dataUrl.length
+                                imgData.version
                             ].join('|');
 
                             let imageData = imageCache.get(cacheKey);
                             if (!imageData) {
                                 imageData = await createExactPDFImageData(
                                     imgData,
-                                    placement.widthMM,
-                                    placement.heightMM,
+                                    exact.widthMM,
+                                    exact.heightMM,
                                     dpi,
                                     effectiveRotation,
                                     fitMode
@@ -1816,17 +2176,18 @@
                                 parseInt(cell.dataset.globalIndex, 10) || 0
                             );
                         }
+                        drawPDFCropMarks(pdf, page, mapPoint);
                     }
 
                     pdf.save('PDF_PrinterPro.pdf');
-                    toast('success', `✓ PDF exacto exportado · ${pages.length} página(s). Imprime en Tamaño real / 100%.`);
+                    toast('success', `PDF exacto exportado · ${pages.length} página(s). Imprime en Tamaño real / 100%.`);
                 } catch (err) {
                     console.error('Error PDF:', err);
                     toast('error', 'Error al generar el PDF exacto. Revisa que todas las imágenes hayan cargado correctamente.');
                 } finally {
                     hideLoader();
                     btnExportPDF.disabled = false;
-                    btnExportPDF.textContent = '📄 Exportar PDF real';
+                    btnExportPDF.textContent = 'Exportar PDF real';
                 }
             });
 
@@ -1840,19 +2201,290 @@
             function toast(type, msg) {
                 const el = document.createElement('div');
                 el.className = `toast ${type}`;
-                el.textContent = msg;
+                el.innerHTML = ico({ success: 'circle-check', error: 'alert-circle', warn: 'alert-triangle' }[type] || 'info-circle');
+                el.append(String(msg).replace(/^[✓✕✅⚠️\s]+/u, ''));
                 document.getElementById('toasts').appendChild(el);
                 setTimeout(() => { el.style.transition = 'opacity .3s';
                     el.style.opacity = '0';
                     setTimeout(() => el.remove(), 300); }, 3600);
             }
 
+            // ── CALIBRACIÓN: INTERFAZ ──
+            const calSelect = document.getElementById('calProfile');
+            const calInfoEl = document.getElementById('calInfo');
+            const modalCal = document.getElementById('modalCal');
+            const calInputs = ['calA', 'calB', 'calC', 'calD'].map(id => document.getElementById(id));
+            const calNameInput = document.getElementById('calName');
+            const calApplyPdf = document.getElementById('calApplyPdf');
+            const calResult = document.getElementById('calResult');
+
+            function calPersist() {
+                try {
+                    localStorage.setItem(CAL_KEY, JSON.stringify(calStore));
+                    return true;
+                } catch (e) {
+                    toast('error', 'Este navegador no permitió guardar la calibración.');
+                    return false;
+                }
+            }
+
+            function renderCalSelect() {
+                calSelect.innerHTML = '';
+                const none = document.createElement('option');
+                none.value = '';
+                none.textContent = 'Sin calibrar (100% directo)';
+                calSelect.appendChild(none);
+                calStore.profiles.forEach(p => {
+                    const o = document.createElement('option');
+                    o.value = p.id;
+                    o.textContent = p.name;
+                    calSelect.appendChild(o);
+                });
+                calSelect.value = calActiveProfile() ? calStore.active : '';
+            }
+
+            const pct = k => `${((k - 1) * 100 >= 0 ? '+' : '')}${((k - 1) * 100).toFixed(2)} %`;
+            const mmSigned = cm => `${cm >= 0 ? '+' : ''}${(cm * 10).toFixed(1)} mm`;
+
+            function updateCalInfo() {
+                if (!calInfoEl) return;
+                const prof = calActiveProfile();
+                if (!prof) {
+                    calInfoEl.textContent = 'Cada impresora encoge o desplaza unas décimas de mm. Calíbrala una vez para corregirlo.';
+                    return;
+                }
+                const slot = prof[orientation];
+                const orientName = orientation === 'portrait' ? 'vertical' : 'horizontal';
+                if (slot) {
+                    calInfoEl.textContent = `${orientName}: escala ${pct(slot.kx)} / ${pct(slot.ky)}, desfase ${mmSigned(slot.bx)} / ${mmSigned(slot.by)} se compensan al imprimir${prof.applyPdf ? ' y en el PDF' : ''}.`;
+                } else {
+                    calInfoEl.textContent = `Este perfil no se midió en ${orientName}: solo se corrige la escala. Calibra también en ${orientName} para corregir el desfase.`;
+                }
+            }
+
+            calSelect.addEventListener('change', () => {
+                calStore.active = calSelect.value;
+                calPersist();
+                applyCalibrationCSS();
+            });
+
+            function calExpectedLv() {
+                // Línea vertical lo más larga posible (más precisión), dejando 3 cm al pie.
+                const paper = getPaper();
+                return Math.max(5, Math.min(20, Math.floor(paper.h - CAL_REF - 3)));
+            }
+
+            function openCalModal() {
+                const prof = calActiveProfile();
+                const slot = prof ? prof[orientation] : null;
+                const lv = calExpectedLv();
+                document.getElementById('calAExp').textContent = `debe ser ${(CAL_REF * 10).toFixed(1)}`;
+                document.getElementById('calBExp').textContent = `debe ser ${(CAL_REF * 10).toFixed(1)}`;
+                document.getElementById('calCExp').textContent = `debe ser ${(CAL_LH * 10).toFixed(1)}`;
+                document.getElementById('calDExp').textContent = `debe ser ${(lv * 10).toFixed(1)}`;
+                const paperName = document.getElementById('paperSize').selectedOptions[0]?.textContent.split('—')[0].trim() || '';
+                document.getElementById('calOrientInfo').textContent =
+                    `Se calibrará en ${paperName} ${orientation === 'portrait' ? 'vertical' : 'horizontal'}. ` +
+                    (prof ? `Editando el perfil «${prof.name}».` : 'Se creará un perfil nuevo.');
+                calNameInput.value = prof ? prof.name : '';
+                calApplyPdf.checked = !!(prof && prof.applyPdf);
+                const vals = slot && slot.raw && slot.raw.lv === lv ? [slot.raw.A, slot.raw.B, slot.raw.C, slot.raw.D] : ['', '', '', ''];
+                calInputs.forEach((inp, i) => { inp.value = vals[i]; });
+                document.getElementById('btnCalDelete').style.display = prof ? '' : 'none';
+                updateCalPreview();
+                modalCal.classList.add('on');
+            }
+
+            // Convierte las 4 medidas (mm) en {kx, ky, bx, by}. Devuelve null si falta algo
+            // o un objeto con .error si los valores no tienen sentido físico.
+            function computeCalibration() {
+                const [A, B, C, D] = calInputs.map(i => parseFloat(i.value));
+                if (![A, B, C, D].every(Number.isFinite)) return null;
+                const lv = calExpectedLv();
+                const kx = C / (CAL_LH * 10);
+                const ky = D / (lv * 10);
+                const bx = A / 10 - CAL_REF * kx;
+                const by = B / 10 - CAL_REF * ky;
+                if (kx < 0.9 || kx > 1.1 || ky < 0.9 || ky > 1.1) {
+                    return { error: 'La escala medida difiere más de 10 %: seguramente la hoja no se imprimió al 100 %. Vuelve a imprimirla con «Tamaño real».' };
+                }
+                if (Math.abs(bx) > 1 || Math.abs(by) > 1) {
+                    return { error: 'El desfase es mayor a 10 mm: revisa que hayas medido desde el borde del papel hasta la línea.' };
+                }
+                return { kx, ky, bx, by, raw: { A, B, C, D, lv } };
+            }
+
+            function updateCalPreview() {
+                const c = computeCalibration();
+                if (!c) { calResult.textContent = 'Escribe las cuatro medidas para ver la corrección.'; calResult.classList.remove('accent'); return; }
+                if (c.error) { calResult.textContent = '' + c.error; calResult.classList.remove('accent'); return; }
+                calResult.classList.add('accent');
+                calResult.textContent =
+                    `Tu impresora: escala ${pct(c.kx)} horizontal y ${pct(c.ky)} vertical; ` +
+                    `desfase ${mmSigned(c.bx)} a la derecha y ${mmSigned(c.by)} hacia abajo. ` +
+                    'PrintStudio compensará ambas cosas al imprimir.';
+            }
+            calInputs.forEach(i => i.addEventListener('input', updateCalPreview));
+
+            document.getElementById('btnCalibrate').addEventListener('click', openCalModal);
+            document.getElementById('btnCalCancel').addEventListener('click', () => modalCal.classList.remove('on'));
+            modalCal.addEventListener('click', e => { if (e.target === modalCal) modalCal.classList.remove('on'); });
+
+            document.getElementById('btnCalSave').addEventListener('click', () => {
+                const c = computeCalibration();
+                if (!c) { toast('error', 'Escribe las cuatro medidas A, B, C y D.'); return; }
+                if (c.error) { toast('error', c.error); return; }
+                const name = calNameInput.value.trim() || `Impresora ${calStore.profiles.length + 1}`;
+                let prof = calActiveProfile();
+                if (!prof) {
+                    prof = { id: 'p' + Date.now().toString(36), name, portrait: null, landscape: null, applyPdf: false };
+                    calStore.profiles.push(prof);
+                }
+                prof.name = name;
+                prof.applyPdf = calApplyPdf.checked;
+                prof[orientation] = c;
+                calStore.active = prof.id;
+                if (!calPersist()) return;
+                renderCalSelect();
+                applyCalibrationCSS();
+                modalCal.classList.remove('on');
+                toast('success', `Perfil «${name}» guardado y activo.`);
+                if (previewInner.querySelector('.page')) generateLayout({ silent: true });
+            });
+
+            document.getElementById('btnCalDelete').addEventListener('click', () => {
+                const prof = calActiveProfile();
+                if (!prof || !confirm(`¿Eliminar el perfil «${prof.name}»?`)) return;
+                calStore.profiles = calStore.profiles.filter(p => p !== prof);
+                calStore.active = '';
+                calPersist();
+                renderCalSelect();
+                applyCalibrationCSS();
+                modalCal.classList.remove('on');
+                toast('info', 'Perfil eliminado.');
+            });
+
+            // Hoja de prueba: dos líneas en «L» con regla milimétrica. Se imprime SIN
+            // calibración (es justo lo que se va a medir) y con la hoja/orientación actuales.
+            function buildCalibrationSheet() {
+                const paper = getPaper();
+                const lv = calExpectedLv();
+                const R = CAL_REF;
+                const host = document.getElementById('calPrintPages');
+                host.innerHTML = '';
+                const sheet = document.createElement('div');
+                sheet.className = 'cal-sheet';
+                sheet.style.width = paper.cssW;
+                sheet.style.height = paper.cssH;
+                // Mismo lienzo escalado ×PC_SCALE que las hojas de trabajo: las líneas de
+                // referencia quedan exactas y no ajustadas a píxeles.
+                const inner = document.createElement('div');
+                inner.className = 'cal-inner';
+                inner.style.width = sCm(paper.w);
+                inner.style.height = sCm(paper.h);
+                inner.style.transform = `scale(${1 / PC_SCALE})`;
+                sheet.appendChild(inner);
+                const add = (cls, styles, text) => {
+                    const el = document.createElement('div');
+                    el.className = cls;
+                    Object.assign(el.style, styles);
+                    if (text) el.textContent = text;
+                    inner.appendChild(el);
+                    return el;
+                };
+                const T = 0.02; // 0.2 mm de grosor, centrado sobre la medida exacta
+                // Línea horizontal C (y = R) y vertical D (x = R), en forma de «L».
+                add('cl', { left: sCm(R), top: sCm(R - T / 2), width: sCm(CAL_LH), height: sCm(T) });
+                add('cl', { left: sCm(R - T / 2), top: sCm(R), width: sCm(T), height: sCm(lv) });
+                // Topes en los extremos para medir el largo con precisión.
+                add('cl', { left: sCm(R + CAL_LH - T / 2), top: sCm(R - 0.3), width: sCm(T), height: sCm(0.6) });
+                add('cl', { left: sCm(R - 0.3), top: sCm(R + lv - T / 2), width: sCm(0.6), height: sCm(T) });
+                // Regla: marca cada 1 mm, más larga cada 5 mm y con número cada 10 mm.
+                for (let mm = 0; mm <= CAL_LH * 10; mm++) {
+                    const len = mm % 10 === 0 ? 0.25 : mm % 5 === 0 ? 0.17 : 0.1;
+                    add('cl tick', { left: sCm(R + mm / 10 - 0.005), top: sCm(R), width: sCm(0.01), height: sCm(len) });
+                    if (mm % 10 === 0 && mm) add('cal-num', { left: sCm(R + mm / 10 - 0.3), top: sCm(R + 0.3), width: sCm(0.6) }, String(mm / 10));
+                }
+                for (let mm = 0; mm <= lv * 10; mm++) {
+                    const len = mm % 10 === 0 ? 0.25 : mm % 5 === 0 ? 0.17 : 0.1;
+                    add('cl tick', { left: sCm(R), top: sCm(R + mm / 10 - 0.005), width: sCm(len), height: sCm(0.01) });
+                    if (mm % 10 === 0 && mm) add('cal-num', { left: sCm(R + 0.3), top: sCm(R + mm / 10 - 0.18), width: sCm(0.6), textAlign: 'left' }, String(mm / 10));
+                }
+                // Instrucciones de lo que hay que medir (a la derecha de la línea vertical).
+                const orientName = orientation === 'portrait' ? 'vertical' : 'horizontal';
+                const info = add('cal-lbl', { left: sCm(R + 1.3), top: sCm(R + 1.1), width: sCm(Math.max(6, paper.w - R - 3)) });
+                [
+                    `A = del borde IZQUIERDO del papel a la línea vertical (debe ser ${(R * 10).toFixed(0)} mm)`,
+                    `B = del borde SUPERIOR del papel a la línea horizontal (debe ser ${(R * 10).toFixed(0)} mm)`,
+                    `C = largo de la línea horizontal, de la esquina al tope (debe ser ${(CAL_LH * 10).toFixed(0)} mm)`,
+                    `D = largo de la línea vertical, de la esquina al tope (debe ser ${(lv * 10).toFixed(0)} mm)`,
+                    '',
+                    `PrintStudio · hoja de calibración · ${paper.w} × ${paper.h} cm ${orientName}.`,
+                    'Imprime al 100 % / Tamaño real con márgenes Ninguno. Mide con regla metálica, en milímetros.'
+                ].forEach(line => {
+                    const row = document.createElement('div');
+                    row.textContent = line || '\u00a0';
+                    info.appendChild(row);
+                });
+                host.appendChild(sheet);
+                return paper;
+            }
+
+            document.getElementById('btnCalPrint').addEventListener('click', () => {
+                const paper = buildCalibrationSheet();
+                injectPageRule(paper.cssW, paper.cssH);
+                document.body.classList.add('printing-calibration');
+                let restored = false;
+                const restore = () => {
+                    if (restored) return;
+                    restored = true;
+                    document.body.classList.remove('printing-calibration');
+                    document.getElementById('calPrintPages').innerHTML = '';
+                    if (lastPageRule) injectPageRule(lastPageRule.w, lastPageRule.h);
+                };
+                window.addEventListener('afterprint', restore, { once: true });
+                setTimeout(() => {
+                    window.print();
+                    setTimeout(restore, 1500); // respaldo para navegadores sin «afterprint»
+                }, 150);
+            });
+
+            // Puente público: las herramientas de js/tools/ (escáner, quitar fondo…) pueden
+            // mandar sus resultados al panel de impresión.
+            window.PrintStudio = {
+                count: () => images.length,
+                // opts.replace: quita primero las imágenes que ya estaban en el panel.
+                // opts.copies: fija «Copias» (las credenciales van 1 a 1, anverso → reverso).
+                async addImages(items, opts = {}) {
+                    const batch = [];
+                    for (const it of items) batch.push(await makeImageRecord(it.blob, it.name));
+                    if (opts.replace) {
+                        images.forEach(rec => releaseRecord(rec, []));
+                        images = [];
+                    }
+                    if (opts.copies) document.getElementById('copyCount').value = opts.copies;
+                    images.push(...batch);
+                    refreshThumbs();
+                    updateBadge();
+                    updateViability();
+                    updateTotalPrints();
+                    const w = parseFloat(document.getElementById('imgWidth').value);
+                    const h = parseFloat(document.getElementById('imgHeight').value);
+                    if (w > 0 && h > 0) generateLayout({ silent: true });
+                    return batch.length;
+                },
+                // Abre el diálogo de impresión con la composición actual.
+                print() { if (!btnPrint.disabled) btnPrint.click(); }
+            };
+
             function init() {
                 // Cada vez que se abre el HTML se descarta cualquier configuración guardada,
                 // así la app siempre inicia con los valores predeterminados de fábrica.
-                localStorage.removeItem('printstudio_config');
+                try { localStorage.removeItem('printstudio_config'); } catch (e) {}
                 loadAllConfig();
-                rootStyle.setProperty('--guide-color', hexToRgba(document.getElementById('guideColor').value, 0.45));
+                applyGuideColor();
+                renderCalSelect();
+                applyCalibrationCSS();
                 rootStyle.setProperty('--preview-zoom', (parseInt(zoomSlider.value) || 78) / 100);
                 zoomVal.textContent = (parseInt(zoomSlider.value) || 78) + '%';
                 updateViability();
@@ -1880,7 +2512,8 @@
             if (!holder) return;
             const el = document.createElement('div');
             el.className = `toast ${type}`;
-            el.textContent = msg;
+            el.innerHTML = ico({ success: 'circle-check', error: 'alert-circle', warn: 'alert-triangle' }[type] || 'info-circle');
+            el.append(String(msg).replace(/^[✓✕✅⚠️\s]+/u, ''));
             holder.appendChild(el);
             setTimeout(() => {
                 el.style.transition = 'opacity .3s';
@@ -1901,6 +2534,10 @@
         function hideLoader() {
             const loader = document.getElementById('loader');
             if (loader) loader.classList.remove('on');
+        }
+        // Escapa texto antes de insertarlo con innerHTML (nombres de archivo, contenido de QR…).
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
         }
         function fmtBytes(bytes) {
             if (!bytes && bytes !== 0) return '—';
@@ -1931,7 +2568,15 @@
                 reader.readAsDataURL(file);
             });
         }
-        function setupDropzone(zone, input, onFiles) {
+        // zip: 'images' → descomprime .zip y entrega solo las imágenes (usa PSKit.expandZips).
+        function setupDropzone(zone, input, onFiles, zip) {
+            if (zip) {
+                const inner = onFiles;
+                onFiles = async files => {
+                    const list = window.PSKit ? await window.PSKit.expandZips(files, window.PSKit.ZIP_ACCEPT[zip]) : Array.from(files);
+                    if (list.length) inner(list);
+                };
+            }
             zone.addEventListener('click', () => input.click());
             input.addEventListener('change', () => { if (input.files.length) onFiles(input.files); input.value = ''; });
             ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => {
@@ -1956,7 +2601,11 @@
             compress: document.getElementById('wsCompress'),
             img2pdf: document.getElementById('wsImg2Pdf'),
             pdftools: document.getElementById('wsPdfTools'),
-            qr: document.getElementById('wsQr')
+            qr: document.getElementById('wsQr'),
+            nup: document.getElementById('wsNup'),
+            scan: document.getElementById('wsScan'),
+            fondo: document.getElementById('wsFondo'),
+            batch: document.getElementById('wsBatch')
         };
         document.querySelectorAll('.rail-btn').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -2348,7 +2997,7 @@
             lockBtn.addEventListener('click', () => {
                 lockAspect = !lockAspect;
                 lockBtn.classList.toggle('on', lockAspect);
-                lockBtn.textContent = lockAspect ? '🔒' : '🔓';
+                lockBtn.innerHTML = ico(lockAspect ? 'lock' : 'lock-open');
             });
             widthInput.addEventListener('input', () => {
                 if (!batchMode && lockAspect && naturalW && naturalH) {
@@ -2377,7 +3026,7 @@
                     btnOriginalSize.style.display = 'none';
                     widthInput.placeholder = 'Sin límite';
                     sizeTip.textContent = 'Se aplica solo si una imagen supera este ancho; cada una conserva su propia proporción. Déjalo vacío para mantener el tamaño original de cada imagen.';
-                    btnConvert.textContent = `⬇️ Convertir ${cvImages.length} imágenes y descargar .zip`;
+                    btnConvert.innerHTML = ico('download') + ` Convertir ${cvImages.length} imágenes y descargar .zip`;
                 } else {
                     widthLabel.textContent = 'Ancho';
                     heightField.style.display = '';
@@ -2385,7 +3034,7 @@
                     btnOriginalSize.style.display = '';
                     widthInput.placeholder = 'Ancho';
                     sizeTip.textContent = 'Máximo 8000 px por lado. Con el candado activado, al cambiar un lado se ajusta el otro.';
-                    btnConvert.textContent = '⬇️ Convertir y descargar';
+                    btnConvert.innerHTML = ico('download') + ' Convertir y descargar';
                 }
             }
 
@@ -2394,12 +3043,12 @@
                 originalInfo.style.display = 'block';
                 if (!batchMode) {
                     const it = cvImages[0];
-                    originalInfo.innerHTML = `<b>${it.name}</b><br>Formato de entrada: <b>${it.inputFormat}</b> · ${it.naturalW} × ${it.naturalH} px · ${fmtBytes(it.file.size)}`;
+                    originalInfo.innerHTML = `<b>${esc(it.name)}</b><br>Formato de entrada: <b>${esc(it.inputFormat)}</b> · ${it.naturalW} × ${it.naturalH} px · ${fmtBytes(it.file.size)}`;
                 } else {
                     const counts = {};
                     let totalBytes = 0;
                     cvImages.forEach(it => { counts[it.inputFormat] = (counts[it.inputFormat] || 0) + 1; totalBytes += it.file.size; });
-                    const fmtList = Object.entries(counts).map(([f, c]) => `${f} (${c})`).join(' · ');
+                    const fmtList = Object.entries(counts).map(([f, c]) => `${esc(f)} (${c})`).join(' · ');
                     originalInfo.innerHTML = `<b>${cvImages.length} imágenes cargadas</b><br>Formato de entrada: ${fmtList}<br>Total: ${fmtBytes(totalBytes)}`;
                 }
             }
@@ -2435,7 +3084,7 @@
                     const removeBtn = document.createElement('button');
                     removeBtn.className = 'cv-batch-remove';
                     removeBtn.title = 'Quitar de la lista';
-                    removeBtn.textContent = '✕';
+                    removeBtn.innerHTML = ico('x');
                     removeBtn.addEventListener('click', () => removeBatchImage(idx));
                     cell.appendChild(removeBtn);
 
@@ -2545,12 +3194,12 @@
                 }
                 toast('success', batchMode ? `${cvImages.length} imágenes cargadas.` : 'Imagen cargada. Ajusta el formato y tamaño.');
             }
-            setupDropzone(dz, input, handleFiles);
+            setupDropzone(dz, input, handleFiles, 'convert');
 
             function resetConverterPanel() {
                 cvImg = null; cvFile = null; naturalW = 0; naturalH = 0;
                 cvImages = []; batchMode = false;
-                lockAspect = true; lockBtn.classList.add('on'); lockBtn.textContent = '🔒';
+                lockAspect = true; lockBtn.classList.add('on'); lockBtn.innerHTML = ico('lock');
                 dz.classList.remove('loaded');
                 previewInner.innerHTML = '';
                 emptyState.style.display = '';
@@ -2606,13 +3255,13 @@
                         downloadBlob(blob, baseName + '.svg');
                         outputInfo.style.display = 'block';
                         outputInfo.innerHTML = `<b>Salida:</b> SVG (imagen incrustada) · ${w} × ${h} px · ${fmtBytes(blob.size)}`;
-                        toast('success', '✓ SVG descargado.');
+                        toast('success', 'SVG descargado.');
                     } else if (fmt === 'ico' || fmt === 'gif' || fmt === 'tiff' || fmt === 'raw') {
                         const { blob, ext, note } = await encodeSpecial(canvas, fmt);
                         downloadBlob(blob, baseName + '.' + ext);
                         outputInfo.style.display = 'block';
                         outputInfo.innerHTML = `<b>Salida:</b> ${fmt.toUpperCase()} · ${w} × ${h} px · ${fmtBytes(blob.size)}` + (note ? `<br><span style="opacity:.75">${note}</span>` : '');
-                        toast('success', '✓ Imagen convertida y descargada.');
+                        toast('success', 'Imagen convertida y descargada.');
                     } else {
                         const mime = fmt === 'jpeg' ? 'image/jpeg' : (fmt === 'webp' ? 'image/webp' : 'image/png');
                         canvas.toBlob(blob => {
@@ -2621,7 +3270,7 @@
                             downloadBlob(blob, baseName + '.' + ext);
                             outputInfo.style.display = 'block';
                             outputInfo.innerHTML = `<b>Salida:</b> ${fmt.toUpperCase()} · ${w} × ${h} px · ${fmtBytes(blob.size)}`;
-                            toast('success', '✓ Imagen convertida y descargada.');
+                            toast('success', 'Imagen convertida y descargada.');
                         }, mime, (fmt === 'jpeg' || fmt === 'webp') ? quality : undefined);
                     }
                 } catch (err) {
@@ -2690,7 +3339,7 @@
                     downloadBlob(content, `imagenes-convertidas-${fmt}-${stamp}.zip`);
                     outputInfo.style.display = 'block';
                     outputInfo.innerHTML = `<b>Salida:</b> ${ok} imágenes ${fmt.toUpperCase()} en .zip (${fmtBytes(content.size)})` + (failed ? ` · ${failed} no se pudieron convertir` : '');
-                    toast('success', `✓ ${ok} imágenes convertidas. ZIP descargado.`);
+                    toast('success', `${ok} imágenes convertidas. ZIP descargado.`);
                 } catch (err) {
                     console.error(err);
                     toast('error', 'No se pudo generar el .zip.');
@@ -2728,7 +3377,8 @@
             const dpiInput = document.getElementById('curpImgDpi');
             const realSizeInfo = document.getElementById('curpRealSizeInfo');
 
-            const PAPERS = { carta: { w: 27.9, h: 21.6 }, oficio: { w: 35.6, h: 21.6 }, a4: { w: 29.7, h: 21.0 } };
+            // Medidas exactas (Carta = 8.5 × 11 in, Oficio/Legal = 8.5 × 14 in), en horizontal.
+            const PAPERS = { carta: { w: 27.94, h: 21.59 }, oficio: { w: 35.56, h: 21.59 }, a4: { w: 29.7, h: 21.0 } };
             const PDF_RENDER_SCALE = 2.5; // igual al usado en loadFromPDF: 1 unidad PDF (1/72") * este factor
 
             // Estructura oficial de la CURP (18 posiciones), usada para validar el OCR del recuadro:
@@ -2984,10 +3634,10 @@
                     const clean = (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
                     const match = clean.match(CURP_REGEX);
                     if (match) {
-                        curpStatusBox.textContent = `✅ Estructura de CURP confirmada por OCR: ${match[0]}`;
+                        curpStatusBox.textContent = `Estructura de CURP confirmada por OCR: ${match[0]}`;
                         curpStatusBox.classList.add('accent');
                     } else {
-                        curpStatusBox.textContent = '⚠️ El recorte no coincide con la estructura oficial de 18 posiciones de la CURP. Ajusta el marco amarillo para que cubra solo la clave.';
+                        curpStatusBox.textContent = 'El recorte no coincide con la estructura oficial de 18 posiciones de la CURP. Ajusta el marco amarillo para que cubra solo la clave.';
                         curpStatusBox.classList.remove('accent');
                     }
                 } catch (err) {
@@ -3167,14 +3817,14 @@
             const btnPDF = document.getElementById('btnPosterPDF');
             const btnPrint = document.getElementById('btnPosterPrint');
 
-            const LETTER = { w: 21.6, h: 27.9 };
+            const LETTER = { w: 21.59, h: 27.94 }; // 8.5 × 11 in exactas
             let posterImg = null, naturalW = 0, naturalH = 0, lockAspect = true, orientation = 'v';
             let grid = null; // {cols, rows, tileUsableW, tileUsableH, pageW, pageH, margin, overlap}
 
             lockBtn.addEventListener('click', () => {
                 lockAspect = !lockAspect;
                 lockBtn.classList.toggle('on', lockAspect);
-                lockBtn.textContent = lockAspect ? '🔒' : '🔓';
+                lockBtn.innerHTML = ico(lockAspect ? 'lock' : 'lock-open');
             });
             wInput.addEventListener('input', () => {
                 if (lockAspect && naturalW && naturalH) {
@@ -3271,7 +3921,7 @@
 
             function resetPosterPanel() {
                 posterImg = null; naturalW = 0; naturalH = 0; grid = null;
-                lockAspect = true; lockBtn.classList.add('on'); lockBtn.textContent = '🔒';
+                lockAspect = true; lockBtn.classList.add('on'); lockBtn.innerHTML = ico('lock');
                 orientation = 'v'; orientV.classList.add('active'); orientH.classList.remove('active');
                 dz.classList.remove('loaded');
                 previewInner.innerHTML = '';
@@ -3398,7 +4048,7 @@
                         }
                     }
                     pdf.save('Poster_PrinterPro.pdf');
-                    toast('success', `✓ PDF exportado · ${total} hoja(s).`);
+                    toast('success', `PDF exportado · ${total} hoja(s).`);
                 } catch (err) {
                     console.error(err);
                     toast('error', 'No se pudo generar el PDF del póster.');
@@ -3415,8 +4065,12 @@
                     const container = document.getElementById('posterPrintPages');
                     container.innerHTML = '';
                     const page = grid.page;
-                    let styleTag = document.getElementById('posterPageStyle');
-                    if (!styleTag) { styleTag = document.createElement('style'); styleTag.id = 'posterPageStyle'; document.head.appendChild(styleTag); }
+                    // Se vuelve a crear AL FINAL del <head>: así su @page gana sobre el de la
+                    // herramienta de impresión de fotos (el último @page definido es el que vale).
+                    document.getElementById('posterPageStyle')?.remove();
+                    const styleTag = document.createElement('style');
+                    styleTag.id = 'posterPageStyle';
+                    document.head.appendChild(styleTag);
                     styleTag.textContent = `@page { size: ${page.w}cm ${page.h}cm; margin: 0; } #posterPrintPages .poster-page { width:${page.w}cm; height:${page.h}cm; }`;
 
                     for (let r = 0; r < grid.rows; r++) {
@@ -3441,10 +4095,20 @@
                         }
                     }
                     document.body.classList.add('printing-poster');
+                    let restored = false;
+                    const restore = () => {
+                        if (restored) return;
+                        restored = true;
+                        document.body.classList.remove('printing-poster');
+                        container.innerHTML = '';
+                        // Se retira el @page del póster para no alterar otras impresiones.
+                        document.getElementById('posterPageStyle')?.remove();
+                    };
+                    window.addEventListener('afterprint', restore, { once: true });
                     setTimeout(() => {
                         hideLoader();
                         window.print();
-                        setTimeout(() => document.body.classList.remove('printing-poster'), 500);
+                        setTimeout(restore, 1500);
                     }, 200);
                 } catch (err) {
                     console.error(err);
@@ -3514,7 +4178,7 @@
                 cpImages.forEach(it => totalBytes += it.file.size);
                 if (cpImages.length === 1) {
                     const it = cpImages[0];
-                    originalInfo.innerHTML = `<b>${it.name}</b><br>${it.naturalW} × ${it.naturalH} px · ${fmtBytes(it.file.size)}`;
+                    originalInfo.innerHTML = `<b>${esc(it.name)}</b><br>${it.naturalW} × ${it.naturalH} px · ${fmtBytes(it.file.size)}`;
                 } else {
                     originalInfo.innerHTML = `<b>${cpImages.length} imágenes cargadas</b><br>Peso total original: ${fmtBytes(totalBytes)}`;
                 }
@@ -3530,7 +4194,7 @@
                     const removeBtn = document.createElement('button');
                     removeBtn.className = 'cv-batch-remove';
                     removeBtn.title = 'Quitar de la lista';
-                    removeBtn.textContent = '✕';
+                    removeBtn.innerHTML = ico('x');
                     removeBtn.addEventListener('click', () => removeImage(idx));
                     cell.appendChild(removeBtn);
                     const thumb = document.createElement('div');
@@ -3613,7 +4277,7 @@
                 if (rejected.length) toast('info', `${rejected.length} archivo(s) no se cargaron: ${rejected.slice(0, 3).join(', ')}${rejected.length > 3 ? '…' : ''}`);
                 toast('success', batchMode ? `${cpImages.length} imágenes cargadas.` : 'Imagen cargada.');
             }
-            setupDropzone(dz, input, handleFiles);
+            setupDropzone(dz, input, handleFiles, 'images');
 
             function resetPanel() {
                 cpImages = []; batchMode = false;
@@ -3678,7 +4342,7 @@
                         downloadBlob(blob, baseName + '-comprimida.jpg');
                         outputInfo.style.display = 'block';
                         outputInfo.innerHTML = `<b>Salida:</b> ${fmtBytes(blob.size)} (antes ${fmtBytes(originalSize)})` + (pct > 0 ? ` · ${pct}% más ligera` : '');
-                        toast('success', '✓ Imagen comprimida y descargada.');
+                        toast('success', 'Imagen comprimida y descargada.');
                     } else {
                         if (!window['JSZip']) { toast('error', 'No cargó la librería de compresión .zip.'); return; }
                         const zip = new JSZip();
@@ -3702,7 +4366,7 @@
                         const pct = originalTotal ? Math.round((1 - resultTotal / originalTotal) * 100) : 0;
                         outputInfo.style.display = 'block';
                         outputInfo.innerHTML = `<b>Salida:</b> ${ok} imágenes en .zip (${fmtBytes(content.size)}, antes ${fmtBytes(originalTotal)})` + (pct > 0 ? ` · ${pct}% más ligero` : '');
-                        toast('success', `✓ ${ok} imágenes comprimidas. ZIP descargado.`);
+                        toast('success', `${ok} imágenes comprimidas. ZIP descargado.`);
                     }
                 } catch (err) {
                     console.error(err);
@@ -3730,8 +4394,8 @@
             const MAX_FILES = 100;
             const MAX_FILE_MB = 30;
             const PAPERS = {
-                carta: { w: 21.6, h: 27.9 }, oficio: { w: 21.6, h: 35.6 },
-                a4: { w: 21.0, h: 29.7 }, doble: { w: 27.9, h: 43.2 }
+                carta: { w: 21.59, h: 27.94 }, oficio: { w: 21.59, h: 35.56 },
+                a4: { w: 21.0, h: 29.7 }, doble: { w: 27.94, h: 43.18 }
             };
             const FIT_TIPS = {
                 contain: 'La imagen se ve completa, con un margen blanco alrededor si su proporción no coincide con la hoja.',
@@ -3778,7 +4442,7 @@
                     const removeBtn = document.createElement('button');
                     removeBtn.className = 'pdf-page-remove';
                     removeBtn.title = 'Quitar de la lista';
-                    removeBtn.textContent = '✕';
+                    removeBtn.innerHTML = ico('x');
                     removeBtn.addEventListener('click', () => removeImage(idx));
                     card.appendChild(removeBtn);
 
@@ -3806,11 +4470,11 @@
                     const actions = document.createElement('div');
                     actions.className = 'pdf-page-actions';
                     const upBtn = document.createElement('button');
-                    upBtn.textContent = '↑'; upBtn.title = 'Mover antes';
+                    upBtn.innerHTML = ico('arrow-up'); upBtn.title = 'Mover antes';
                     upBtn.disabled = idx === 0;
                     upBtn.addEventListener('click', () => moveImage(idx, -1));
                     const downBtn = document.createElement('button');
-                    downBtn.textContent = '↓'; downBtn.title = 'Mover después';
+                    downBtn.innerHTML = ico('arrow-down'); downBtn.title = 'Mover después';
                     downBtn.disabled = idx === images.length - 1;
                     downBtn.addEventListener('click', () => moveImage(idx, 1));
                     actions.appendChild(upBtn); actions.appendChild(downBtn);
@@ -3864,7 +4528,7 @@
                 if (rejected.length) toast('info', `${rejected.length} archivo(s) no se cargaron: ${rejected.slice(0, 3).join(', ')}${rejected.length > 3 ? '…' : ''}`);
                 toast('success', `${images.length} imagen(es) en la lista.`);
             }
-            setupDropzone(dz, input, handleFiles);
+            setupDropzone(dz, input, handleFiles, 'images');
 
             function resetPanel() {
                 images = [];
@@ -3930,7 +4594,7 @@
                     pdf.save(`imagenes-a-pdf-${stamp}.pdf`);
                     outputInfo.style.display = 'block';
                     outputInfo.innerHTML = `<b>Salida:</b> PDF de ${images.length} página(s), tamaño ${paperSelect.options[paperSelect.selectedIndex].text}`;
-                    toast('success', '✓ PDF creado y descargado.');
+                    toast('success', 'PDF creado y descargado.');
                 } catch (err) {
                     console.error(err);
                     toast('error', 'No se pudo crear el PDF.');
@@ -3996,7 +4660,7 @@
             function fmtInfoSingle() {
                 const d = pdfDocs[0];
                 originalInfo.style.display = 'block';
-                originalInfo.innerHTML = `<b>${d.file.name}</b><br>${d.pageCount} página(s) · ${fmtBytes(d.file.size)}`;
+                originalInfo.innerHTML = `<b>${esc(d.file.name)}</b><br>${d.pageCount} página(s) · ${fmtBytes(d.file.size)}`;
             }
 
             // Dibuja la primera página del PDF en un canvas, conservando su
@@ -4027,7 +4691,7 @@
                 container.appendChild(loading);
                 renderThumb(doc, targetWidth).then(canvas => {
                     loading.remove();
-                    if (!canvas) { container.textContent = '📄'; return; }
+                    if (!canvas) { container.innerHTML = ico('file-type-pdf'); return; }
                     container.style.setProperty('--sheet-ratio', `${canvas.width} / ${canvas.height}`);
                     // Se clona para poder mostrar la misma miniatura en varios sitios.
                     const copy = document.createElement('canvas');
@@ -4036,7 +4700,7 @@
                     container.appendChild(copy);
                 }).catch(() => {
                     loading.remove();
-                    container.textContent = '📄';
+                    container.innerHTML = ico('file-type-pdf');
                 });
             }
 
@@ -4057,7 +4721,7 @@
 
                     const remove = document.createElement('button');
                     remove.className = 'pdf-page-remove';
-                    remove.textContent = '✕'; remove.title = 'Quitar';
+                    remove.innerHTML = ico('x'); remove.title = 'Quitar';
                     remove.addEventListener('click', () => {
                         pdfDocs.splice(idx, 1);
                         if (!pdfDocs.length) { resetPanel(); return; }
@@ -4085,10 +4749,10 @@
                     const actions = document.createElement('div');
                     actions.className = 'pdf-page-actions';
                     const up = document.createElement('button');
-                    up.textContent = '↑'; up.title = 'Mover antes'; up.disabled = idx === 0;
+                    up.innerHTML = ico('arrow-up'); up.title = 'Mover antes'; up.disabled = idx === 0;
                     up.addEventListener('click', () => { [pdfDocs[idx], pdfDocs[idx - 1]] = [pdfDocs[idx - 1], pdfDocs[idx]]; renderPdfList(); });
                     const down = document.createElement('button');
-                    down.textContent = '↓'; down.title = 'Mover después'; down.disabled = idx === pdfDocs.length - 1;
+                    down.innerHTML = ico('arrow-down'); down.title = 'Mover después'; down.disabled = idx === pdfDocs.length - 1;
                     down.addEventListener('click', () => { [pdfDocs[idx], pdfDocs[idx + 1]] = [pdfDocs[idx + 1], pdfDocs[idx]]; renderPdfList(); });
                     actions.appendChild(up); actions.appendChild(down);
                     card.appendChild(actions);
@@ -4235,7 +4899,7 @@
                     const pct = originalSize ? Math.round((1 - blob.size / originalSize) * 100) : 0;
                     outputInfo.style.display = 'block';
                     outputInfo.innerHTML = `<b>Salida:</b> ${fmtBytes(blob.size)} (antes ${fmtBytes(originalSize)})` + (pct > 0 ? ` · ${pct}% más ligero` : ' · el PDF ya estaba bastante optimizado');
-                    toast('success', '✓ PDF comprimido y descargado.');
+                    toast('success', 'PDF comprimido y descargado.');
                 } catch (err) {
                     console.error(err);
                     toast('error', 'No se pudo comprimir el PDF.');
@@ -4265,7 +4929,7 @@
                     downloadBlob(blob, `unido-${stamp}.pdf`);
                     outputInfo.style.display = 'block';
                     outputInfo.innerHTML = `<b>Salida:</b> PDF de ${merged.getPageCount()} página(s) · ${fmtBytes(blob.size)}`;
-                    toast('success', '✓ PDF unido y descargado.');
+                    toast('success', 'PDF unido y descargado.');
                 } catch (err) {
                     console.error(err);
                     toast('error', 'No se pudo unir. Revisa que los archivos sean PDF válidos.');
@@ -4317,7 +4981,7 @@
                         downloadBlob(blob, `${baseName}-paginas-${pages[0]}-${pages[pages.length - 1]}.pdf`);
                         outputInfo.style.display = 'block';
                         outputInfo.innerHTML = `<b>Salida:</b> PDF con ${pages.length} página(s) · ${fmtBytes(blob.size)}`;
-                        toast('success', '✓ PDF dividido y descargado.');
+                        toast('success', 'PDF dividido y descargado.');
                     } else {
                         const zip = new JSZip();
                         for (let i = 0; i < totalPages; i++) {
@@ -4333,7 +4997,7 @@
                         downloadBlob(content, `${baseName}-paginas-${stamp}.zip`);
                         outputInfo.style.display = 'block';
                         outputInfo.innerHTML = `<b>Salida:</b> ${totalPages} PDF (uno por página) en .zip · ${fmtBytes(content.size)}`;
-                        toast('success', '✓ PDF dividido y descargado.');
+                        toast('success', 'PDF dividido y descargado.');
                     }
                 } catch (err) {
                     console.error(err);
@@ -4437,8 +5101,8 @@
                     previewInner.appendChild(wrap);
                     btnDownload.disabled = false;
                     outputInfo.style.display = 'block';
-                    outputInfo.innerHTML = `<b>Contenido:</b> ${content.length > 60 ? content.slice(0, 60) + '…' : content}`;
-                    toast('success', '✓ Código QR generado.');
+                    outputInfo.innerHTML = `<b>Contenido:</b> ${esc(content.length > 60 ? content.slice(0, 60) + '…' : content)}`;
+                    toast('success', 'Código QR generado.');
                 } catch (err) {
                     console.error(err);
                     toast('error', 'No se pudo generar el código QR. Prueba con un texto más corto.');

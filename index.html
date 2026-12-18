@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="es" data-theme="dark">
-<script>
+<head>
+    <meta charset="UTF-8">
+    <script>
+    // Iconos (sprite SVG al inicio del body): ico('printer') → <svg class="ico">…</svg>
+    window.ico = (n, cls) => `<svg class="ico${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+    </script>
+    <script>
     // El tema (claro/oscuro) se guarda en su propia clave, separada de
     // 'printstudio_config', para que NUNCA se borre al limpiar un panel,
     // restablecer valores predeterminados o volver a abrir este archivo.
@@ -13,8 +19,7 @@
         } catch (e) {}
     })();
 </script>
-<head>
-    <meta charset="UTF-8">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Print Studio Pro</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,7 +27,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
@@ -30,6 +34,68 @@
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4"></script>
 </head>
 <body>
+<!-- Iconos: Tabler Icons 3.59.0 (MIT) · https://tabler.io/icons · ver assets/icons/LICENSE-tabler.txt -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-alert-circle" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 8v4" /><path d="M12 16h.01" /></symbol>
+<symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="M12 9v4" /><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" /><path d="M12 16h.01" /></symbol>
+<symbol id="i-arrow-back-up" viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4" /><path d="M5 10h11a4 4 0 1 1 0 8h-1" /></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5l0 14" /><path d="M18 13l-6 6" /><path d="M6 13l6 6" /></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 5l0 14" /><path d="M18 11l-6 -6" /><path d="M6 11l6 -6" /></symbol>
+<symbol id="i-arrows-diagonal-minimize-2" viewBox="0 0 24 24"><path d="M18 10h-4v-4" /><path d="M20 4l-6 6" /><path d="M6 14h4v4" /><path d="M10 14l-6 6" /></symbol>
+<symbol id="i-arrows-horizontal" viewBox="0 0 24 24"><path d="M7 8l-4 4l4 4" /><path d="M17 8l4 4l-4 4" /><path d="M3 12l18 0" /></symbol>
+<symbol id="i-arrows-maximize" viewBox="0 0 24 24"><path d="M16 4l4 0l0 4" /><path d="M14 10l6 -6" /><path d="M8 20l-4 0l0 -4" /><path d="M4 20l6 -6" /><path d="M16 20l4 0l0 -4" /><path d="M14 14l6 6" /><path d="M8 4l-4 0l0 4" /><path d="M4 4l6 6" /></symbol>
+<symbol id="i-arrows-minimize" viewBox="0 0 24 24"><path d="M5 9l4 0l0 -4" /><path d="M3 3l6 6" /><path d="M5 15l4 0l0 4" /><path d="M3 21l6 -6" /><path d="M19 9l-4 0l0 -4" /><path d="M15 9l6 -6" /><path d="M19 15l-4 0l0 4" /><path d="M15 15l6 6" /></symbol>
+<symbol id="i-background" viewBox="0 0 24 24"><path d="M4 8l4 -4" /><path d="M14 4l-10 10" /><path d="M4 20l16 -16" /><path d="M20 10l-10 10" /><path d="M20 16l-4 4" /></symbol>
+<symbol id="i-brush" viewBox="0 0 24 24"><path d="M3 21v-4a4 4 0 1 1 4 4h-4" /><path d="M21 3a16 16 0 0 0 -12.8 10.2" /><path d="M21 3a16 16 0 0 1 -10.2 12.8" /><path d="M10.6 9a9 9 0 0 1 4.4 4.4" /></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10" /></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6" /></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6" /></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 12l2 2l4 -4" /></symbol>
+<symbol id="i-color-picker" viewBox="0 0 24 24"><path d="M11 7l6 6" /><path d="M4 16l11.7 -11.7a1 1 0 0 1 1.4 0l2.6 2.6a1 1 0 0 1 0 1.4l-11.7 11.7h-4v-4" /></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666" /><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" /></symbol>
+<symbol id="i-crop" viewBox="0 0 24 24"><path d="M8 5v10a1 1 0 0 0 1 1h10" /><path d="M5 8h10a1 1 0 0 1 1 1v10" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" /></symbol>
+<symbol id="i-eraser" viewBox="0 0 24 24"><path d="M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3" /><path d="M18 13.3l-6.3 -6.3" /></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6" /></symbol>
+<symbol id="i-file-type-docx" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4" /><path d="M2 15v6h1a2 2 0 0 0 2 -2v-2a2 2 0 0 0 -2 -2h-1" /><path d="M17 16.5a1.5 1.5 0 0 0 -3 0v3a1.5 1.5 0 0 0 3 0" /><path d="M9.5 15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -3 0v-3a1.5 1.5 0 0 1 1.5 -1.5" /><path d="M19.5 15l3 6" /><path d="M19.5 21l3 -6" /></symbol>
+<symbol id="i-file-type-pdf" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4" /><path d="M5 18h1.5a1.5 1.5 0 0 0 0 -3h-1.5v6" /><path d="M17 18h2" /><path d="M20 15h-3v6" /><path d="M11 15v6h1a2 2 0 0 0 2 -2v-2a2 2 0 0 0 -2 -2h-1" /></symbol>
+<symbol id="i-file-type-ppt" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M5 18h1.5a1.5 1.5 0 0 0 0 -3h-1.5v6" /><path d="M11 18h1.5a1.5 1.5 0 0 0 0 -3h-1.5v6" /><path d="M16.5 15h3" /><path d="M18 15v6" /><path d="M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4" /></symbol>
+<symbol id="i-file-type-xls" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4" /><path d="M4 15l4 6" /><path d="M4 21l4 -6" /><path d="M17 20.25c0 .414 .336 .75 .75 .75h1.25a1 1 0 0 0 1 -1v-1a1 1 0 0 0 -1 -1h-1a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1h1.25a.75 .75 0 0 1 .75 .75" /><path d="M11 15v6h3" /></symbol>
+<symbol id="i-files" viewBox="0 0 24 24"><path d="M15 3v4a1 1 0 0 0 1 1h4" /><path d="M18 17h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h4l5 5v7a2 2 0 0 1 -2 2" /><path d="M16 17v2a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2" /></symbol>
+<symbol id="i-flip-horizontal" viewBox="0 0 24 24"><path d="M12 3l0 18" /><path d="M16 7l0 10l5 0l-5 -10" /><path d="M8 7l0 10l-5 0l5 -10" /></symbol>
+<symbol id="i-flip-vertical" viewBox="0 0 24 24"><path d="M3 12l18 0" /><path d="M7 16l10 0l-10 5l0 -5" /><path d="M7 8l10 0l-10 -5l0 5" /></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-hand-move" viewBox="0 0 24 24"><path d="M8 13v-8.5a1.5 1.5 0 0 1 3 0v7.5" /><path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0v2.5" /><path d="M14 10.5a1.5 1.5 0 0 1 3 0v1.5" /><path d="M17 11.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7l-.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47" /><path d="M2.541 5.594a13.487 13.487 0 0 1 2.46 -1.427" /><path d="M14 3.458c1.32 .354 2.558 .902 3.685 1.612" /></symbol>
+<symbol id="i-id" viewBox="0 0 24 24"><path d="M3 7a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -10" /><path d="M7 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M15 8l2 0" /><path d="M15 12l2 0" /><path d="M7 16l10 0" /></symbol>
+<symbol id="i-info-circle" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 9h.01" /><path d="M11 12h1v4h1" /></symbol>
+<symbol id="i-layout-grid" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" /><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" /><path d="M8 11v-4a4 4 0 1 1 8 0v4" /></symbol>
+<symbol id="i-lock-open" viewBox="0 0 24 24"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -6" /><path d="M11 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M8 11v-5a4 4 0 0 1 8 0" /></symbol>
+<symbol id="i-maximize" viewBox="0 0 24 24"><path d="M4 8v-2a2 2 0 0 1 2 -2h2" /><path d="M4 16v2a2 2 0 0 0 2 2h2" /><path d="M16 4h2a2 2 0 0 1 2 2v2" /><path d="M16 20h2a2 2 0 0 0 2 -2v-2" /></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12l14 0" /></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /><path d="M13.5 6.5l4 4" /></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><path d="M15 8h.01" /><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12" /><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5l0 14" /><path d="M5 12l14 0" /></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24"><path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2" /><path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4" /><path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4" /></symbol>
+<symbol id="i-qrcode" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M7 17l0 .01" /><path d="M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M7 7l0 .01" /><path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M17 7l0 .01" /><path d="M14 14l3 0" /><path d="M20 14l0 .01" /><path d="M14 14l0 3" /><path d="M14 20l3 0" /><path d="M17 17l3 0" /><path d="M20 17l0 3" /></symbol>
+<symbol id="i-rectangle" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" /></symbol>
+<symbol id="i-rectangle-vertical" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14" /></symbol>
+<symbol id="i-rotate-clockwise" viewBox="0 0 24 24"><path d="M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5" /></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M3 7v-2a2 2 0 0 1 2 -2h2" /><path d="M3 17v2a2 2 0 0 0 2 2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M17 21h2a2 2 0 0 0 2 -2v-2" /></symbol>
+<symbol id="i-shield-lock" viewBox="0 0 24 24"><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" /><path d="M11 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M12 12l0 2.5" /></symbol>
+<symbol id="i-snowflake" viewBox="0 0 24 24"><path d="M10 4l2 1l2 -1" /><path d="M12 2v6.5l3 1.72" /><path d="M17.928 6.268l.134 2.232l1.866 1.232" /><path d="M20.66 7l-5.629 3.25l.01 3.458" /><path d="M19.928 14.268l-1.866 1.232l-.134 2.232" /><path d="M20.66 17l-5.629 -3.25l-2.99 1.738" /><path d="M14 20l-2 -1l-2 1" /><path d="M12 22v-6.5l-3 -1.72" /><path d="M6.072 17.732l-.134 -2.232l-1.866 -1.232" /><path d="M3.34 17l5.629 -3.25l-.01 -3.458" /><path d="M4.072 9.732l1.866 -1.232l.134 -2.232" /><path d="M3.34 7l5.629 3.25l2.99 -1.738" /></symbol>
+<symbol id="i-stack-2" viewBox="0 0 24 24"><path d="M12 4l-8 4l8 4l8 -4l-8 -4" /><path d="M4 12l8 4l8 -4" /><path d="M4 16l8 4l8 -4" /></symbol>
+<symbol id="i-sun-moon" viewBox="0 0 24 24"><path d="M9.173 14.83a4 4 0 1 1 5.657 -5.657" /><path d="M11.294 12.707l.174 .247a7.5 7.5 0 0 0 8.845 2.492a9 9 0 0 1 -14.671 2.914" /><path d="M3 12h1" /><path d="M12 3v1" /><path d="M5.6 5.6l.7 .7" /><path d="M3 21l18 -18" /></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3" /></symbol>
+<symbol id="i-tools" viewBox="0 0 24 24"><path d="M3 21h4l13 -13a1.5 1.5 0 0 0 -4 -4l-13 13v4" /><path d="M14.5 5.5l4 4" /><path d="M12 8l-5 -5l-4 4l5 5" /><path d="M7 8l-1.5 1.5" /><path d="M16 12l5 5l-4 4l-5 -5" /><path d="M16 17l-1.5 1.5" /></symbol>
+<symbol id="i-transform" viewBox="0 0 24 24"><path d="M3 6a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M21 11v-3a2 2 0 0 0 -2 -2h-6l3 3m0 -6l-3 3" /><path d="M3 13v3a2 2 0 0 0 2 2h6l-3 -3m0 6l3 -3" /><path d="M15 18a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7l16 0" /><path d="M10 11l0 6" /><path d="M14 11l0 6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" /><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" /></symbol>
+<symbol id="i-wand" viewBox="0 0 24 24"><path d="M6 21l15 -15l-3 -3l-15 15l3 3" /><path d="M15 6l3 3" /><path d="M9 3a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2" /><path d="M19 13a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></symbol>
+<symbol id="i-zoom-reset" viewBox="0 0 24 24"><path d="M21 21l-6 -6" /><path d="M3.268 12.043a7.017 7.017 0 0 0 6.634 4.957a7.012 7.012 0 0 0 7.043 -6.131a7 7 0 0 0 -5.314 -7.672a7.021 7.021 0 0 0 -8.241 4.403" /><path d="M3 4v4h4" /></symbol>
+</svg>
 
     <div class="workspace" id="wsPrint">
     <aside class="sidebar">
@@ -42,8 +108,8 @@
                 </div>
             </div>
             <div class="header-actions">
-                <button class="icon-btn" id="btnResetPrintPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
-                <button class="icon-btn theme-toggle" id="themeToggle" title="Alternar modo claro/oscuro">🌓</button>
+                <button class="icon-btn" id="btnResetPrintPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
+                <button class="icon-btn theme-toggle" id="themeToggle" title="Alternar modo claro/oscuro"><svg class="ico" aria-hidden="true"><use href="#i-sun-moon"/></svg></button>
             </div>
         </div>
 
@@ -53,7 +119,7 @@
                 <div class="slabel">Imágenes</div>
                 <div class="dropzone" id="dropzone">
                     <span class="img-badge" id="imgBadge">0</span>
-                    <span class="dz-icon">📂</span>
+                    <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
                     <div class="dz-title">Haz clic o arrastra archivos</div>
                     <div class="dz-sub">JPG · PNG · WebP · GIF · ICO · BMP<br><strong>Archivos .ZIP</strong> de WhatsApp</div>
                     <input type="file" id="fileInput" multiple accept="image/*,.zip,application/zip" style="display:none">
@@ -69,12 +135,12 @@
             <div class="thumbs-section" id="thumbsSection">
                 <div class="thumbs-header">
                     <span class="slabel" style="margin:0">Vista previa · arrastra para reordenar</span>
-                    <button class="btn btn-ghost" id="btnClear">✕ Limpiar</button>
+                    <button class="btn btn-ghost" id="btnClear">Limpiar</button>
                 </div>
                 <div class="thumbs-strip" id="thumbsStrip"></div>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px;">
-                    <button class="btn btn-ghost btn-sm" id="btnDuplSelected" title="Duplicar imagen N veces">📋 Duplicar N×</button>
-                    <button class="btn btn-ghost btn-sm" id="btnRotAllCW" title="Rotar todas +90°">↻ Rotar todas</button>
+                    <button class="btn btn-ghost btn-sm" id="btnDuplSelected" title="Duplicar imagen N veces">Duplicar N×</button>
+                    <button class="btn btn-ghost btn-sm" id="btnRotAllCW" title="Rotar todas +90°">Rotar todas</button>
                 </div>
             </div>
 
@@ -88,7 +154,8 @@
                         <div class="select-wrap">
                             <select id="paperSize">
                                 <option value="carta">Carta — 21.6 × 27.9 cm</option>
-                                <option value="oficio">Oficio — 21.6 × 35.6 cm</option>
+                                <option value="oficio">Oficio (Legal) — 21.6 × 35.6 cm</option>
+                                <option value="oficiomx">Oficio México — 21.6 × 34.0 cm</option>
                                 <option value="doble">Doble Carta — 27.9 × 43.2 cm</option>
                                 <option value="a4">A4 — 21.0 × 29.7 cm</option>
                             </select>
@@ -97,8 +164,8 @@
                     <div class="field">
                         <span class="field-label">Orientación</span>
                         <div class="orient-row">
-                            <button class="orient-btn active" id="btnPortrait">▯ Vertical</button>
-                            <button class="orient-btn" id="btnLandscape">▭ Horizontal</button>
+                            <button class="orient-btn active" id="btnPortrait"><svg class="ico" aria-hidden="true"><use href="#i-rectangle-vertical"/></svg> Vertical</button>
+                            <button class="orient-btn" id="btnLandscape"><svg class="ico" aria-hidden="true"><use href="#i-rectangle"/></svg> Horizontal</button>
                         </div>
                     </div>
                     <div class="field">
@@ -121,6 +188,18 @@
                             <input type="color" id="guideColor" value="#000000">
                             <span style="font-size:0.68rem;color:var(--t500);">Negro, gris o rojo</span>
                         </div>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="calProfile">Calibración de impresora</label>
+                        <div class="cal-row">
+                            <div class="select-wrap">
+                                <select id="calProfile">
+                                    <option value="">Sin calibrar (100% directo)</option>
+                                </select>
+                            </div>
+                            <button class="btn btn-ghost btn-sm" id="btnCalibrate" type="button" title="Medir y corregir la escala y el desfase de tu impresora">Calibrar</button>
+                        </div>
+                        <div class="tip cal-info" id="calInfo">Cada impresora encoge o desplaza unas décimas de mm. Calíbrala una vez para corregirlo.</div>
                     </div>
                 </div>
             </section>
@@ -191,15 +270,15 @@
                         <div class="fit-options">
                             <div class="fit-option">
                                 <input type="radio" name="fitMode" id="fitContain" value="contain" checked>
-                                <label for="fitContain"><span>◉</span><span>Encajar</span></label>
+                                <label for="fitContain"><span><svg class="ico" aria-hidden="true"><use href="#i-arrows-minimize"/></svg></span><span>Encajar</span></label>
                             </div>
                             <div class="fit-option">
                                 <input type="radio" name="fitMode" id="fitCover" value="cover">
-                                <label for="fitCover"><span>●</span><span>Rellenar</span></label>
+                                <label for="fitCover"><span><svg class="ico" aria-hidden="true"><use href="#i-arrows-maximize"/></svg></span><span>Rellenar</span></label>
                             </div>
                             <div class="fit-option">
                                 <input type="radio" name="fitMode" id="fitStretch" value="fill">
-                                <label for="fitStretch"><span>↔</span><span>Estirar</span></label>
+                                <label for="fitStretch"><span><svg class="ico" aria-hidden="true"><use href="#i-arrows-horizontal"/></svg></span><span>Estirar</span></label>
                             </div>
                         </div>
                     </div>
@@ -236,15 +315,23 @@
                 <div class="form-stack">
                     <div class="dim-row">
                         <div class="dim-wrap">
-                            <input type="number" id="imgWidth" placeholder="Ancho" step="0.1" min="0.5" value="10">
+                            <input type="number" id="imgWidth" placeholder="Ancho" step="0.01" min="0.5" value="10" title="Ancho en cm (admite décimas de mm: 3.55)">
                             <span class="dim-unit">cm</span>
                         </div>
                         <div class="dim-wrap">
-                            <input type="number" id="imgHeight" placeholder="Alto" step="0.1" min="0.5" value="15">
+                            <input type="number" id="imgHeight" placeholder="Alto" step="0.01" min="0.5" value="15" title="Alto en cm (admite décimas de mm: 4.55)">
                             <span class="dim-unit">cm</span>
                         </div>
                     </div>
                     <button class="btn btn-ghost btn-sm" id="btnAutoFill" style="flex:1;">Llenar hoja automáticamente</button>
+                    <div class="check-grid">
+                        <label class="check-card" title="Reparte el espacio sobrante por igual a los cuatro lados"><input type="checkbox" id="chkCenterGrid" checked> Centrar en la hoja</label>
+                        <label class="check-card" title="Prolonga cada línea de corte en el margen, fuera de la foto"><input type="checkbox" id="chkCropMarks" checked> Marcas de corte</label>
+                    </div>
+                    <div class="aspect-warn" id="aspectWarn" style="display:none;">
+                        <span id="aspectWarnText"></span>
+                        <button class="btn btn-ghost btn-sm" id="btnUseCover" type="button">Usar Rellenar (medida exacta)</button>
+                    </div>
                     <div class="field">
                         <span class="field-label">Copias de cada imagen</span>
                         <div class="dim-wrap">
@@ -257,7 +344,7 @@
                         <input type="checkbox" id="chkNumbering" style="width:auto;accent-color:var(--primary);">
                         <label class="field-label" for="chkNumbering" style="margin:0;cursor:pointer;">Numerar imágenes</label>
                     </div>
-                    <div class="viability idle" id="viability">📐 Ingresa las medidas para calcular</div>
+                    <div class="viability idle" id="viability">Ingresa las medidas para calcular</div>
                 </div>
             </section>
 
@@ -293,11 +380,11 @@
     <main class="preview-area" id="previewArea">
         <img src="assets/logo.png" alt="" id="printWatermark" class="print-watermark">
         <div class="zoom-bar" id="zoomBar">
-            <button class="zoom-btn" id="zoomOut" title="Alejar">−</button>
+            <button class="zoom-btn" id="zoomOut" title="Alejar"><svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg></button>
             <input type="range" id="zoomSlider" min="30" max="220" value="78" step="5">
             <span class="zoom-val" id="zoomVal">78%</span>
-            <button class="zoom-btn" id="zoomIn" title="Acercar">+</button>
-            <button class="zoom-btn" id="zoomReset" title="Restablecer" style="font-size:10px;">↺</button>
+            <button class="zoom-btn" id="zoomIn" title="Acercar"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button class="zoom-btn" id="zoomReset" title="Restablecer"><svg class="ico" aria-hidden="true"><use href="#i-zoom-reset"/></svg></button>
         </div>
         <div class="preview-inner" id="previewInner">
             <div class="empty-state" id="emptyState">
@@ -320,19 +407,19 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn" id="btnResetConvertPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
+                    <button class="icon-btn" id="btnResetConvertPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
                 </div>
             </div>
             <div class="sidebar-body">
                 <section>
                     <div class="slabel">Imagen</div>
                     <div class="dropzone" id="cvDropzone">
-                        <span class="dz-icon">📂</span>
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
                         <div class="dz-title">Haz clic o arrastra 1 a 100 imágenes</div>
-                        <div class="dz-sub">JPG · PNG · WebP · GIF · BMP · SVG · TIFF · ICO<br>Máx. 30 MB por imagen</div>
-                        <input type="file" id="cvFileInput" accept="image/*" multiple style="display:none">
+                        <div class="dz-sub">JPG · PNG · WebP · GIF · BMP · SVG · TIFF · ICO<br>Máx. 30 MB por imagen · <b>.ZIP de WhatsApp</b></div>
+                        <input type="file" id="cvFileInput" accept="image/*,.zip,application/zip" multiple style="display:none">
                     </div>
-                    <div class="local-badge" title="Tus archivos se procesan en tu navegador">🔒 Tus archivos no salen de este dispositivo</div>
+                    <div class="local-badge" title="Tus archivos se procesan en tu navegador"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
                     <div class="tool-info-box" id="cvOriginalInfo" style="margin-top:8px;display:none;"></div>
                 </section>
 
@@ -368,19 +455,19 @@
                             <label class="field-label" for="cvWidth" id="cvWidthLabel">Ancho</label>
                             <input type="number" id="cvWidth" min="1" max="8000" placeholder="Ancho">
                         </div>
-                        <button class="lock-toggle on" id="cvLockAspect" title="Mantener proporción">🔒</button>
+                        <button class="lock-toggle on" id="cvLockAspect" title="Mantener proporción"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg></button>
                         <div class="field" id="cvHeightField">
                             <label class="field-label" for="cvHeight">Alto</label>
                             <input type="number" id="cvHeight" min="1" max="8000" placeholder="Alto">
                         </div>
                     </div>
-                    <button class="btn btn-ghost btn-sm" id="cvBtnOriginalSize" style="margin-top:6px;">↺ Tamaño original</button>
+                    <button class="btn btn-ghost btn-sm" id="cvBtnOriginalSize" style="margin-top:6px;">Tamaño original</button>
                     <div class="tip" id="cvSizeTip" style="margin-top:5px;">Máximo 8000 px por lado. Con el candado activado, al cambiar un lado se ajusta el otro.</div>
                 </section>
 
                 <div class="divider"></div>
 
-                <button class="btn btn-primary" id="btnCvConvert" disabled>⬇️ Convertir y descargar</button>
+                <button class="btn btn-primary" id="btnCvConvert" disabled><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Convertir y descargar</button>
                 <div class="tool-info-box" id="cvOutputInfo" style="display:none;"></div>
             </div>
         </aside>
@@ -388,7 +475,7 @@
             <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
             <div class="preview-inner" id="cvPreviewInner" style="align-items:center;justify-content:center;">
                 <div class="tool-empty" id="cvEmptyState">
-                    <div class="es-icon">🖼️</div>
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-photo"/></svg></div>
                     <div class="es-title">Sin imágenes aún</div>
                     <div class="es-sub">Sube de 1 a 100 imágenes para convertirlas entre formatos y cambiar su tamaño, todo en tu navegador. Con 2 o más, se descargan juntas en un .zip.</div>
                 </div>
@@ -408,19 +495,19 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn" id="btnResetCurpPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
+                    <button class="icon-btn" id="btnResetCurpPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
                 </div>
             </div>
             <div class="sidebar-body">
                 <section>
                     <div class="slabel">1 · Sube la constancia</div>
                     <div class="dropzone" id="curpDropzone">
-                        <span class="dz-icon">📂</span>
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
                         <div class="dz-title">Haz clic o arrastra el CURP</div>
                         <div class="dz-sub">PDF oficial de gob.mx, o una foto<br>JPG · PNG · WebP · PDF · Máx. 15 MB</div>
                         <input type="file" id="curpFileInput" accept="image/*,.pdf,application/pdf" style="display:none">
                     </div>
-                    <div class="local-badge" title="Tus archivos se procesan en tu navegador">🔒 Tus archivos no salen de este dispositivo</div>
+                    <div class="local-badge" title="Tus archivos se procesan en tu navegador"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
                     <div class="tool-info-box" id="curpStatus" style="margin-top:8px;">Esperando archivo. Nada se envía al servidor: todo se procesa en tu navegador.</div>
                 </section>
 
@@ -429,7 +516,7 @@
                 <section>
                     <div class="slabel">2 · Recuadro detectado</div>
                     <div class="tip">Solo se acepta como "detectado" un recuadro con borde verde institucional y proporción de credencial. Ajusta el marco amarillo arrastrando el área o sus esquinas si el recorte no quedó exacto.</div>
-                    <button class="btn btn-ghost btn-sm" id="btnCurpAutoDetect" style="margin-top:6px;" disabled>🔍 Detectar de nuevo</button>
+                    <button class="btn btn-ghost btn-sm" id="btnCurpAutoDetect" style="margin-top:6px;" disabled>Detectar de nuevo</button>
                     <div class="check-card" style="margin-top:8px;">
                         <input type="checkbox" id="curpOcrCheck" checked>
                         <label for="curpOcrCheck" style="cursor:pointer;">Verificar que el recorte tenga la estructura de un CURP (OCR, requiere internet)</label>
@@ -471,15 +558,15 @@
 
                 <div class="divider"></div>
 
-                <button class="btn btn-success" id="btnCurpPDF" disabled>📄 Descargar CURP 200% (PDF)</button>
-                <button class="btn btn-ghost" id="btnCurpPNG" disabled style="margin-top:6px;">🖼 Descargar PNG</button>
+                <button class="btn btn-success" id="btnCurpPDF" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg> Descargar CURP 200% (PDF)</button>
+                <button class="btn btn-ghost" id="btnCurpPNG" disabled style="margin-top:6px;">Descargar PNG</button>
             </div>
         </aside>
         <main class="preview-area">
             <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
             <div class="preview-inner" id="curpPreviewInner" style="align-items:center;justify-content:center;">
                 <div class="tool-empty" id="curpEmptyState">
-                    <div class="es-icon">🪪</div>
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-id"/></svg></div>
                     <div class="es-title">Sin CURP aún</div>
                     <div class="es-sub">Sube la constancia PDF de gob.mx o una foto donde se vea el recuadro verde.</div>
                 </div>
@@ -499,19 +586,19 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn" id="btnResetPosterPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
+                    <button class="icon-btn" id="btnResetPosterPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
                 </div>
             </div>
             <div class="sidebar-body">
                 <section>
                     <div class="slabel">Imagen</div>
                     <div class="dropzone" id="posterDropzone">
-                        <span class="dz-icon">📂</span>
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
                         <div class="dz-title">Haz clic o arrastra una imagen</div>
                         <div class="dz-sub">JPG · PNG · WebP<br>Se dividirá en hojas tamaño carta</div>
                         <input type="file" id="posterFileInput" accept="image/*" style="display:none">
                     </div>
-                    <div class="local-badge" title="Tus archivos se procesan en tu navegador">🔒 Tus archivos no salen de este dispositivo</div>
+                    <div class="local-badge" title="Tus archivos se procesan en tu navegador"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
                 </section>
 
                 <div class="divider"></div>
@@ -523,7 +610,7 @@
                             <label class="field-label" for="posterW">Ancho</label>
                             <input type="number" id="posterW" min="1" max="1000" step="0.1" value="60">
                         </div>
-                        <button class="lock-toggle on" id="posterLockAspect" title="Mantener proporción">🔒</button>
+                        <button class="lock-toggle on" id="posterLockAspect" title="Mantener proporción"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg></button>
                         <div class="field">
                             <label class="field-label" for="posterH">Alto</label>
                             <input type="number" id="posterH" min="1" max="1000" step="0.1" value="90">
@@ -534,8 +621,8 @@
                 <section>
                     <div class="slabel">Orientación de las hojas</div>
                     <div class="layout-tabs" style="grid-template-columns:1fr 1fr;">
-                        <button class="layout-tab active" id="posterOrientV" data-o="v">▯ Carta vertical</button>
-                        <button class="layout-tab" id="posterOrientH" data-o="h">▭ Carta horizontal</button>
+                        <button class="layout-tab active" id="posterOrientV" data-o="v"><svg class="ico" aria-hidden="true"><use href="#i-rectangle-vertical"/></svg> Carta vertical</button>
+                        <button class="layout-tab" id="posterOrientH" data-o="h"><svg class="ico" aria-hidden="true"><use href="#i-rectangle"/></svg> Carta horizontal</button>
                     </div>
                 </section>
 
@@ -556,16 +643,16 @@
 
                 <div class="divider"></div>
 
-                <button class="btn btn-primary" id="btnPosterPreview" disabled>👁 Generar vista previa</button>
-                <button class="btn btn-success" id="btnPosterPDF" disabled style="margin-top:6px;">📄 Exportar PDF</button>
-                <button class="btn btn-ghost" id="btnPosterPrint" disabled style="margin-top:6px;">🖨 Imprimir directo</button>
+                <button class="btn btn-primary" id="btnPosterPreview" disabled><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg> Generar vista previa</button>
+                <button class="btn btn-success" id="btnPosterPDF" disabled style="margin-top:6px;"><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg> Exportar PDF</button>
+                <button class="btn btn-ghost" id="btnPosterPrint" disabled style="margin-top:6px;"><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> Imprimir directo</button>
             </div>
         </aside>
         <main class="preview-area">
             <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
             <div class="preview-inner" id="posterPreviewInner" style="align-items:center;justify-content:center;flex-direction:column;">
                 <div class="tool-empty" id="posterEmptyState">
-                    <div class="es-icon">🖼️</div>
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-photo"/></svg></div>
                     <div class="es-title">Sin póster aún</div>
                     <div class="es-sub">Sube una imagen, define el ancho y alto finales en cm, y genera la vista previa dividida en hojas carta.</div>
                 </div>
@@ -588,19 +675,19 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn" id="btnResetCompressPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
+                    <button class="icon-btn" id="btnResetCompressPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
                 </div>
             </div>
             <div class="sidebar-body">
                 <section>
                     <div class="slabel">Imágenes</div>
                     <div class="dropzone" id="cpDropzone">
-                        <span class="dz-icon">📂</span>
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
                         <div class="dz-title">Haz clic o arrastra 1 a 100 imágenes</div>
-                        <div class="dz-sub">JPG · PNG · WebP<br>Máx. 30 MB por imagen</div>
-                        <input type="file" id="cpFileInput" accept="image/*" multiple style="display:none">
+                        <div class="dz-sub">JPG · PNG · WebP<br>Máx. 30 MB por imagen · <b>.ZIP de WhatsApp</b></div>
+                        <input type="file" id="cpFileInput" accept="image/*,.zip,application/zip" multiple style="display:none">
                     </div>
-                    <div class="local-badge" title="Tus archivos se procesan en tu navegador">🔒 Tus archivos no salen de este dispositivo</div>
+                    <div class="local-badge" title="Tus archivos se procesan en tu navegador"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
                     <div class="tool-info-box" id="cpOriginalInfo" style="margin-top:8px;display:none;"></div>
                 </section>
 
@@ -657,19 +744,19 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn" id="btnResetImg2PdfPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
+                    <button class="icon-btn" id="btnResetImg2PdfPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
                 </div>
             </div>
             <div class="sidebar-body">
                 <section>
                     <div class="slabel">Imágenes (en orden)</div>
                     <div class="dropzone" id="i2pDropzone">
-                        <span class="dz-icon">📂</span>
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
                         <div class="dz-title">Haz clic o arrastra 1 a 100 imágenes</div>
-                        <div class="dz-sub">JPG · PNG · WebP<br>Usa las flechas para reordenarlas</div>
-                        <input type="file" id="i2pFileInput" accept="image/*" multiple style="display:none">
+                        <div class="dz-sub">JPG · PNG · WebP<br>Usa las flechas para reordenarlas · <b>.ZIP de WhatsApp</b></div>
+                        <input type="file" id="i2pFileInput" accept="image/*,.zip,application/zip" multiple style="display:none">
                     </div>
-                    <div class="local-badge" title="Tus archivos se procesan en tu navegador">🔒 Tus archivos no salen de este dispositivo</div>
+                    <div class="local-badge" title="Tus archivos se procesan en tu navegador"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
                     <div class="tool-info-box" id="i2pOriginalInfo" style="margin-top:8px;display:none;"></div>
                 </section>
 
@@ -722,7 +809,7 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn" id="btnResetPdfToolsPanel" title="Limpiar panel y restablecer valores predeterminados">🧹</button>
+                    <button class="icon-btn" id="btnResetPdfToolsPanel" title="Limpiar panel y restablecer valores predeterminados"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
                 </div>
             </div>
             <div class="sidebar-body">
@@ -740,12 +827,12 @@
                 <section id="pdfDropSection">
                     <div class="slabel" id="pdfDropLabel">PDF</div>
                     <div class="dropzone" id="pdfDropzone">
-                        <span class="dz-icon">📄</span>
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg></span>
                         <div class="dz-title" id="pdfDzTitle">Haz clic o arrastra un PDF</div>
                         <div class="dz-sub" id="pdfDzSub">Máx. 60 MB</div>
                         <input type="file" id="pdfFileInput" accept="application/pdf" style="display:none">
                     </div>
-                    <div class="local-badge" title="Tus archivos se procesan en tu navegador">🔒 Tus archivos no salen de este dispositivo</div>
+                    <div class="local-badge" title="Tus archivos se procesan en tu navegador"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
                     <div class="tool-info-box" id="pdfOriginalInfo" style="margin-top:8px;display:none;"></div>
                 </section>
 
@@ -846,7 +933,7 @@
                 <div class="divider"></div>
 
                 <button class="btn btn-primary" id="btnQrGenerate">Generar código QR</button>
-                <button class="btn btn-ghost btn-sm" id="btnQrDownload" style="margin-top:8px;" disabled>⬇️ Descargar PNG</button>
+                <button class="btn btn-ghost btn-sm" id="btnQrDownload" style="margin-top:8px;" disabled>Descargar PNG</button>
                 <div class="tool-info-box" id="qrOutputInfo" style="display:none;margin-top:8px;"></div>
             </div>
         </aside>
@@ -861,16 +948,477 @@
         </main>
     </div>
 
+    <!-- ===================== WORKSPACE: COPIAS DE PDF POR HOJA ===================== -->
+    <div class="workspace hidden" id="wsNup">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <img src="assets/logo.png" alt="Ciber Alexis" class="logo-icon brand-logo">
+                    <div class="logo-text">
+                        <h1>Copias <span class="logo-badge">PDF</span></h1>
+                        <div class="logo-sub">Tarjetas · gafetes · invitaciones</div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" id="btnResetNupPanel" title="Limpiar panel"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
+                </div>
+            </div>
+            <div class="sidebar-body">
+                <section>
+                    <div class="slabel">1 · Diseño</div>
+                    <div class="dropzone" id="nupDropzone">
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
+                        <div class="dz-title">Haz clic o arrastra el diseño</div>
+                        <div class="dz-sub">PDF (Canva, Word, Illustrator) · JPG · PNG · <b>.ZIP de WhatsApp</b></div>
+                        <input type="file" id="nupFileInput" accept="application/pdf,.pdf,image/*,.zip,application/zip" style="display:none">
+                    </div>
+                    <div class="local-badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
+                    <div class="tool-info-box" id="nupSourceInfo" style="margin-top:8px;display:none;"></div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">2 · Páginas</div>
+                    <div class="field">
+                        <label class="field-label" for="nupPageFront">Frente</label>
+                        <div class="select-wrap"><select id="nupPageFront"></select></div>
+                    </div>
+                    <label class="check-card"><input type="checkbox" id="nupDuplex"> Frente y vuelta (doble cara)</label>
+                    <div id="nupDuplexFields" class="form-stack" style="display:none;">
+                        <div class="field">
+                            <label class="field-label" for="nupPageBack">Vuelta</label>
+                            <div class="select-wrap"><select id="nupPageBack"></select></div>
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="nupFlip">Al voltear la hoja en tu impresora</label>
+                            <div class="select-wrap">
+                                <select id="nupFlip">
+                                    <option value="book">Como libro (izquierda ↔ derecha)</option>
+                                    <option value="calendar">Como calendario (arriba ↔ abajo)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="tip" style="text-align:left;">Haz una hoja de prueba: si la vuelta sale desfasada, cambia esta opción.</div>
+                    </div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section>
+                    <div class="slabel">3 · Medida de cada pieza (cm)</div>
+                    <div class="dim-row-lock">
+                        <div class="field">
+                            <label class="field-label" for="nupW">Ancho</label>
+                            <input type="number" id="nupW" min="0.5" max="100" step="0.01">
+                        </div>
+                        <button class="lock-toggle on" id="nupLock" title="Mantener proporción del diseño"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg></button>
+                        <div class="field">
+                            <label class="field-label" for="nupH">Alto</label>
+                            <input type="number" id="nupH" min="0.5" max="100" step="0.01">
+                        </div>
+                    </div>
+                    <button class="btn btn-ghost btn-sm" id="nupRealSize" style="margin-top:6px;">Tamaño real del diseño</button>
+                    <div class="chip-row" style="margin-top:8px;">
+                        <div class="chip-opt"><input type="radio" name="nupFit" id="nupFitContain" value="contain" checked><label for="nupFitContain">Encajar</label></div>
+                        <div class="chip-opt"><input type="radio" name="nupFit" id="nupFitCover" value="cover"><label for="nupFitCover">Rellenar</label></div>
+                    </div>
+                    <div class="tip" style="text-align:left;">El ajuste solo aplica si quitas el candado y cambias la proporción.</div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">4 · Hoja</div>
+                    <div class="select-wrap">
+                        <select id="nupPaper">
+                            <option value="carta" selected>Carta — 21.6 × 27.9 cm</option>
+                            <option value="oficio">Oficio (Legal) — 21.6 × 35.6 cm</option>
+                            <option value="oficiomx">Oficio México — 21.6 × 34.0 cm</option>
+                            <option value="doble">Doble Carta — 27.9 × 43.2 cm</option>
+                            <option value="a4">A4 — 21.0 × 29.7 cm</option>
+                        </select>
+                    </div>
+                    <div class="layout-tabs" id="nupOrientTabs">
+                        <button class="layout-tab active" data-o="auto">Automática</button>
+                        <button class="layout-tab" data-o="portrait"><svg class="ico" aria-hidden="true"><use href="#i-rectangle-vertical"/></svg> Vertical</button>
+                        <button class="layout-tab" data-o="landscape"><svg class="ico" aria-hidden="true"><use href="#i-rectangle"/></svg> Horizontal</button>
+                    </div>
+                    <label class="check-card"><input type="checkbox" id="nupAllowRotate" checked> Girar piezas si caben más</label>
+                    <div class="dim-row">
+                        <div class="field">
+                            <label class="field-label" for="nupMargin">Margen</label>
+                            <div class="dim-wrap"><input type="number" id="nupMargin" min="0" max="30" step="0.5" value="5"><span class="dim-unit">mm</span></div>
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="nupGap">Espacio</label>
+                            <div class="dim-wrap"><input type="number" id="nupGap" min="0" max="20" step="0.5" value="2"><span class="dim-unit">mm</span></div>
+                        </div>
+                    </div>
+                    <div class="check-grid">
+                        <label class="check-card"><input type="checkbox" id="nupMarks" checked> Marcas de corte</label>
+                        <label class="check-card"><input type="checkbox" id="nupBorder"> Guía de corte</label>
+                    </div>
+                    <label class="check-card" title="Si el PDF trae sangrado (Canva «PDF para imprimir»), cada pieza lo conserva hasta la mitad del espacio entre piezas: al cortar no queda filo blanco."><input type="checkbox" id="nupBleed" checked> Usar sangrado del PDF (corte sin filo blanco)</label>
+                    <div class="field">
+                        <label class="field-label" for="nupSheets">Hojas a imprimir</label>
+                        <input type="number" id="nupSheets" min="1" max="500" step="1" value="1">
+                    </div>
+                    <div class="viability idle" id="nupInfo">Sube un PDF o imagen para calcular</div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section style="display:flex;flex-direction:column;gap:6px;">
+                    <button class="btn btn-primary" id="btnNupPdf" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg> Descargar PDF</button>
+                    <button class="btn btn-success" id="btnNupOpen" disabled><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> Abrir para imprimir</button>
+                    <p class="tip">El PDF conserva el diseño en vector: texto y logos nítidos. Imprime en <strong>Tamaño real / 100%</strong>.</p>
+                </section>
+            </div>
+        </aside>
+        <main class="preview-area">
+            <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
+            <div class="preview-inner" id="nupPreviewInner" style="align-items:center;">
+                <div class="tool-empty" id="nupEmptyState">
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg></div>
+                    <div class="es-title">Sin diseño aún</div>
+                    <div class="es-sub">Sube una tarjeta, gafete o invitación en PDF o imagen: se repite en la hoja a su medida exacta, con marcas de corte.</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===================== WORKSPACE: ESCÁNER DE DOCUMENTOS ===================== -->
+    <div class="workspace hidden" id="wsScan">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <img src="assets/logo.png" alt="Ciber Alexis" class="logo-icon brand-logo">
+                    <div class="logo-text">
+                        <h1>Escáner <span class="logo-badge">PRO</span></h1>
+                        <div class="logo-sub">Endereza fotos de documentos</div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" id="btnResetScanPanel" title="Limpiar panel"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
+                </div>
+            </div>
+            <div class="sidebar-body">
+                <section>
+                    <div class="slabel">1 · Fotos del documento</div>
+                    <div class="dropzone" id="scanDropzone">
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-camera"/></svg></span>
+                        <div class="dz-title">Haz clic o arrastra las fotos</div>
+                        <div class="dz-sub">Actas, INE, constancias de WhatsApp<br>JPG · PNG · WebP · hasta 30 fotos · <b>.ZIP de WhatsApp</b></div>
+                        <input type="file" id="scanFileInput" accept="image/*,.zip,application/zip" multiple style="display:none">
+                    </div>
+                    <div class="local-badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
+                    <div class="scan-list" id="scanList"></div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">2 · Esquinas</div>
+                    <div class="tip" style="text-align:left;">Arrastra los 4 puntos a las esquinas del papel. Al arrastrar aparece una lupa.</div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn btn-ghost btn-sm" id="btnScanDetect" disabled>Detectar de nuevo</button>
+                        <button class="btn btn-ghost btn-sm" id="btnScanFull" disabled>Foto completa</button>
+                        <button class="btn btn-ghost btn-sm" id="btnScanRotate" disabled>Girar 90°</button>
+                    </div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">3 · Tamaño real</div>
+                    <div class="select-wrap">
+                        <select id="scanSize">
+                            <option value="auto">Automático (proporción de la foto)</option>
+                            <option value="carta" selected>Carta — 21.6 × 27.9 cm</option>
+                            <option value="oficio">Oficio (Legal) — 21.6 × 35.6 cm</option>
+                            <option value="oficiomx">Oficio México — 21.6 × 34.0 cm</option>
+                            <option value="a4">A4 — 21.0 × 29.7 cm</option>
+                            <option value="media">Media carta — 14.0 × 21.6 cm</option>
+                            <option value="ine">INE / credencial — 8.56 × 5.40 cm</option>
+                        </select>
+                    </div>
+                    <div class="field" id="scanIneSideField" style="display:none;">
+                        <label class="field-label" for="scanIneSide">Lado de la credencial</label>
+                        <div class="select-wrap">
+                            <select id="scanIneSide">
+                                <option value="">Sin identificar</option>
+                                <option value="front">Anverso (foto y datos) · va a la izquierda</option>
+                                <option value="back">Reverso (códigos QR) · va a la derecha</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="tip" style="text-align:left;">Las INE se detectan y orientan solas: anverso a la izquierda y reverso a la derecha, a tamaño real en una hoja carta.</div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">4 · Acabado</div>
+                    <div class="chip-row" id="scanFilterChips">
+                        <div class="chip-opt"><input type="radio" name="scanFilter" id="scanFltCopy" value="bw" checked><label for="scanFltCopy">Fotocopia B/N</label></div>
+                        <div class="chip-opt"><input type="radio" name="scanFilter" id="scanFltGray" value="gray"><label for="scanFltGray">Grises</label></div>
+                        <div class="chip-opt"><input type="radio" name="scanFilter" id="scanFltColor" value="color"><label for="scanFltColor">Color limpio</label></div>
+                        <div class="chip-opt"><input type="radio" name="scanFilter" id="scanFltNone" value="none"><label for="scanFltNone">Original</label></div>
+                    </div>
+                    <div class="field" id="scanStrengthField">
+                        <label class="field-label" for="scanStrength">Intensidad · <span id="scanStrengthVal">50</span></label>
+                        <input type="range" id="scanStrength" min="0" max="100" value="50" style="width:100%;accent-color:var(--primary);">
+                    </div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section style="display:flex;flex-direction:column;gap:6px;">
+                    <button class="btn btn-primary" id="btnScanPdf" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg> PDF de todas (tamaño real)</button>
+                    <button class="btn btn-ghost btn-sm" id="btnScanJpg" disabled>Descargar esta como JPG</button>
+                    <button class="btn btn-success btn-sm" id="btnScanToPrint" disabled><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> Enviar a Imprimir</button>
+                </section>
+            </div>
+        </aside>
+        <main class="preview-area">
+            <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
+            <div class="preview-inner" id="scanPreviewInner" style="align-items:center;">
+                <div class="tool-empty" id="scanEmptyState">
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-scan"/></svg></div>
+                    <div class="es-title">Sin fotos aún</div>
+                    <div class="es-sub">Sube la foto de un acta, INE o constancia: se endereza, se recorta y queda como fotocopia limpia a tamaño real.</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===================== WORKSPACE: QUITAR FONDO ===================== -->
+    <div class="workspace hidden" id="wsFondo">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <img src="assets/logo.png" alt="Ciber Alexis" class="logo-icon brand-logo">
+                    <div class="logo-text">
+                        <h1>Fondo <span class="logo-badge">IA</span></h1>
+                        <div class="logo-sub">Fotos, logos y objetos</div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" id="btnResetFondoPanel" title="Limpiar panel"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
+                </div>
+            </div>
+            <div class="sidebar-body">
+                <section>
+                    <div class="slabel">1 · Foto</div>
+                    <div class="dropzone" id="fondoDropzone">
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></span>
+                        <div class="dz-title">Haz clic o arrastra la imagen</div>
+                        <div class="dz-sub">Persona de frente, logo u objeto · JPG · PNG · WebP</div>
+                        <input type="file" id="fondoFileInput" accept="image/*" style="display:none">
+                    </div>
+                    <div class="local-badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> La foto se procesa en tu navegador; no se sube a ningún servidor</div>
+                    <div class="tool-info-box" id="fondoStatus" style="margin-top:8px;display:none;"></div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">Tipo de imagen</div>
+                    <div class="chip-row chip-row-2">
+                        <div class="chip-opt"><input type="radio" name="fondoMode" id="fondoModePerson" value="person" checked><label for="fondoModePerson"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> Persona (IA)</label></div>
+                        <div class="chip-opt"><input type="radio" name="fondoMode" id="fondoModeLogo" value="logo"><label for="fondoModeLogo"><svg class="ico" aria-hidden="true"><use href="#i-tag"/></svg> Logo u objeto</label></div>
+                    </div>
+                    <div class="tip" style="text-align:left;">«Logo u objeto» quita un fondo de color sólido (blanco, verde, gris…): logos, firmas, sellos y productos.</div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">2 · Color de fondo</div>
+                    <div class="swatch-row" id="fondoSwatches">
+                        <button class="swatch swatch-transparent" data-color="transparent" title="Transparente (PNG)"></button>
+                        <button class="swatch active" data-color="#ffffff" title="Blanco" style="--sw:#ffffff"></button>
+                        <button class="swatch" data-color="#dbe8f5" title="Azul cielo" style="--sw:#dbe8f5"></button>
+                        <button class="swatch" data-color="#9ec3e6" title="Azul claro" style="--sw:#9ec3e6"></button>
+                        <button class="swatch" data-color="#2f5fa8" title="Azul rey" style="--sw:#2f5fa8"></button>
+                        <label class="swatch swatch-custom" title="Otro color"><input type="color" id="fondoCustomColor" value="#e8e8e8"></label>
+                    </div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">3 · Ajuste fino</div>
+                    <div class="field" id="fondoPersonOpts">
+                        <label class="field-label" for="fondoEdge">Borde · <span id="fondoEdgeVal">0</span></label>
+                        <input type="range" id="fondoEdge" min="-10" max="10" value="0" step="1" style="width:100%;accent-color:var(--primary);">
+                        <div class="tip" style="text-align:left;">Hacia la izquierda recorta más; hacia la derecha conserva más cabello.</div>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="fondoTol">Tolerancia de color · <span id="fondoTolVal">40</span></label>
+                        <input type="range" id="fondoTol" min="8" max="140" value="40" step="1" style="width:100%;accent-color:var(--primary);">
+                        <div class="tip" style="text-align:left;">Para el logo y la varita: súbela si quedan restos o sombras; bájala si se borra parte del diseño.</div>
+                    </div>
+                    <div class="form-stack" id="fondoLogoOpts" style="display:none;">
+                        <label class="check-card" title="Quita también el fondo que queda atrapado dentro de las letras y figuras"><input type="checkbox" id="fondoHoles" checked> Quitar también el fondo dentro de letras (A, O, B, R…)</label>
+                        <div class="tip" style="text-align:left;">Desmárcalo si el logo tiene partes blancas que deben quedarse; luego quita solo los huecos que quieras con la <svg class="ico" aria-hidden="true"><use href="#i-wand"/></svg> varita.</div>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                            <button class="btn btn-ghost btn-sm" id="btnFondoPick" type="button"><svg class="ico" aria-hidden="true"><use href="#i-color-picker"/></svg> Tomar color del fondo</button>
+                            <button class="btn btn-ghost btn-sm" id="btnFondoAutoKey" type="button">Automático</button>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <span class="field-label">Retoque</span>
+                        <div class="chip-row fondo-tools">
+                            <div class="chip-opt"><input type="radio" name="fondoBrush" id="fondoBrushOff" value="off" checked><label for="fondoBrushOff" title="Arrastra para moverte; rueda para zoom"><svg class="ico" aria-hidden="true"><use href="#i-hand-move"/></svg> Mover</label></div>
+                            <div class="chip-opt"><input type="radio" name="fondoBrush" id="fondoBrushWand" value="wand"><label for="fondoBrushWand" title="Clic en una zona de fondo para quitarla completa (p. ej. dentro de una A)"><svg class="ico" aria-hidden="true"><use href="#i-wand"/></svg> Varita</label></div>
+                            <div class="chip-opt"><input type="radio" name="fondoBrush" id="fondoBrushErase" value="erase"><label for="fondoBrushErase"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg> Quitar</label></div>
+                            <div class="chip-opt"><input type="radio" name="fondoBrush" id="fondoBrushKeep" value="keep"><label for="fondoBrushKeep"><svg class="ico" aria-hidden="true"><use href="#i-brush"/></svg> Recuperar</label></div>
+                        </div>
+                        <div class="tip" style="text-align:left;">Haz zoom con la rueda para borrar partes pequeñas; el pincel conserva su tamaño en pantalla, así que con más zoom borra más fino.</div>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="fondoBrushSize">Tamaño del pincel · <span id="fondoBrushSizeVal">30</span> px</label>
+                        <input type="range" id="fondoBrushSize" min="5" max="120" value="30" style="width:100%;accent-color:var(--primary);">
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn btn-ghost btn-sm" id="btnFondoUndo" disabled><svg class="ico" aria-hidden="true"><use href="#i-arrow-back-up"/></svg> Deshacer</button>
+                        <button class="btn btn-ghost btn-sm" id="btnFondoCompare" disabled><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg> Mantén para ver original</button>
+                    </div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section style="display:flex;flex-direction:column;gap:6px;">
+                    <button class="btn btn-success" id="btnFondoToPrint" disabled><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> Enviar a Imprimir</button>
+                    <button class="btn btn-primary btn-sm" id="btnFondoJpg" disabled><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Descargar JPG</button>
+                    <button class="btn btn-ghost btn-sm" id="btnFondoPng" disabled>PNG sin fondo (transparente)</button>
+                    <p class="tip">Modo Persona: la primera vez descarga el modelo de IA (~6 MB) y luego queda en caché.</p>
+                </section>
+            </div>
+        </aside>
+        <main class="preview-area">
+            <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
+            <div class="preview-inner" id="fondoPreviewInner" style="align-items:center;">
+                <div class="tool-empty" id="fondoEmptyState">
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></div>
+                    <div class="es-title">Sin foto aún</div>
+                    <div class="es-sub">Sube una foto de una persona de frente, o un logo u objeto con fondo sólido: se quita el fondo y queda blanco, azul o transparente. Todo en tu navegador.</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===================== WORKSPACE: IMPRESIÓN POR LOTES ===================== -->
+    <div class="workspace hidden" id="wsBatch">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <img src="assets/logo.png" alt="PrintStudio" class="logo-icon brand-logo">
+                    <div class="logo-text">
+                        <h1>Lote <span class="logo-badge">PRO</span></h1>
+                        <div class="logo-sub">Varios archivos, una sola impresión</div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" id="btnResetBatchPanel" title="Quitar todo"><svg class="ico" aria-hidden="true"><use href="#i-eraser"/></svg></button>
+                </div>
+            </div>
+            <div class="sidebar-body">
+                <section>
+                    <div class="slabel">1 · Archivos del cliente</div>
+                    <div class="dropzone" id="batchDropzone">
+                        <span class="dz-icon"><svg class="ico" aria-hidden="true"><use href="#i-stack-2"/></svg></span>
+                        <div class="dz-title">Haz clic o arrastra los archivos</div>
+                        <div class="dz-sub">PDF · Word · PowerPoint · Excel · imágenes<br>Hasta 60 archivos, mezclados · <b>.ZIP de WhatsApp</b></div>
+                        <input type="file" id="batchFileInput" multiple accept=".pdf,.docx,.pptx,.xlsx,.xlsm,.xls,.csv,.ods,image/*,.zip,application/zip" style="display:none">
+                    </div>
+                    <div class="local-badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> Tus archivos no salen de este dispositivo</div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section class="form-stack">
+                    <div class="slabel">2 · Hoja</div>
+                    <div class="select-wrap">
+                        <select id="batchPaper">
+                            <option value="carta" selected>Carta — 21.6 × 27.9 cm</option>
+                            <option value="oficio">Oficio (Legal) — 21.6 × 35.6 cm</option>
+                            <option value="oficiomx">Oficio México — 21.6 × 34.0 cm</option>
+                            <option value="a4">A4 — 21.0 × 29.7 cm</option>
+                            <option value="doble">Doble Carta — 27.9 × 43.2 cm</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="batchFit">Tamaño</label>
+                        <div class="select-wrap">
+                            <select id="batchFit">
+                                <option value="auto" selected>Tamaño real si cabe (si no, ajustar)</option>
+                                <option value="fit">Ajustar siempre a la hoja</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="check-card"><input type="checkbox" id="batchRotate" checked> Girar páginas horizontales para aprovechar la hoja</label>
+                    <div class="dim-row">
+                        <div class="field">
+                            <label class="field-label" for="batchMargin">Margen al ajustar</label>
+                            <div class="dim-wrap"><input type="number" id="batchMargin" min="0" max="30" step="0.5" value="5"><span class="dim-unit">mm</span></div>
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="batchDpi">Calidad PDF</label>
+                            <div class="select-wrap">
+                                <select id="batchDpi">
+                                    <option value="150">150 dpi · rápido</option>
+                                    <option value="200" selected>200 dpi</option>
+                                    <option value="300">300 dpi · fino</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="divider"></div>
+
+                <section style="display:flex;flex-direction:column;gap:6px;">
+                    <div class="viability idle" id="batchSummary">Carga los archivos del cliente</div>
+                    <button class="btn btn-success" id="btnBatchPrint" disabled><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> Imprimir todo lo activo</button>
+                    <button class="btn btn-primary btn-sm" id="btnBatchMerge" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg> Unir PDF e imágenes en un PDF</button>
+                    <div style="display:flex;gap:5px;">
+                        <button class="btn btn-ghost btn-sm" id="btnBatchUnfreeze" style="flex:1;" disabled>Descongelar todo</button>
+                        <button class="btn btn-ghost btn-sm" id="btnBatchClear" style="flex:1;" disabled>Quitar todo</button>
+                    </div>
+                    <p class="tip"><svg class="ico" aria-hidden="true"><use href="#i-snowflake"/></svg> Congela los archivos que vas a mandar después. Arrastra las tarjetas para cambiar el orden. Word, PowerPoint y Excel se dibujan en el navegador (vista aproximada); para fidelidad total, guárdalos como PDF.</p>
+                </section>
+            </div>
+        </aside>
+        <main class="preview-area">
+            <img src="assets/logo.png" alt="" class="print-watermark" aria-hidden="true">
+            <div class="preview-inner" id="batchPreviewInner">
+                <div class="tool-empty" id="batchEmptyState">
+                    <div class="es-icon"><svg class="ico" aria-hidden="true"><use href="#i-stack-2"/></svg></div>
+                    <div class="es-title">Sin archivos aún</div>
+                    <div class="es-sub">Arrastra todos los archivos que mandó el cliente: PDF, Word, PowerPoint, Excel e imágenes. Elige páginas, copias y orden, y se imprimen juntos con un solo clic.</div>
+                </div>
+                <div class="batch-grid" id="batchGrid"></div>
+            </div>
+        </main>
+    </div>
+
     <nav class="app-rail" id="appRail">
-        <div class="rail-title"><span class="rt-icon">🧰</span><span class="rt-text">Herramientas</span></div>
-        <button class="rail-btn active" data-tool="print" title="Impresión de fotos">🖨<span>Imprimir</span></button>
-        <button class="rail-btn" data-tool="convert" title="Convertidor de imágenes">🔄<span>Convertir</span></button>
-        <button class="rail-btn" data-tool="curp" title="CURP al 200%">🪪<span>CURP</span></button>
-        <button class="rail-btn" data-tool="poster" title="Poster gigante">🖼<span>Poster</span></button>
-        <button class="rail-btn" data-tool="compress" title="Compresor de imágenes">🗜<span>Comprimir</span></button>
-        <button class="rail-btn" data-tool="img2pdf" title="Unir imágenes en un PDF">📑<span>Img→PDF</span></button>
-        <button class="rail-btn" data-tool="pdftools" title="Comprimir, unir y dividir PDF">📚<span>PDF</span></button>
-        <button class="rail-btn" data-tool="qr" title="Generador de código QR">▦<span>QR</span></button>
+        <div class="rail-title"><span class="rt-icon"><svg class="ico" aria-hidden="true"><use href="#i-tools"/></svg></span><span class="rt-text">Herramientas</span></div>
+        <button class="rail-btn active" data-tool="print" title="Impresión de fotos"><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg><span>Imprimir</span></button>
+        <button class="rail-btn" data-tool="convert" title="Convertidor de imágenes"><svg class="ico" aria-hidden="true"><use href="#i-transform"/></svg><span>Convertir</span></button>
+        <button class="rail-btn" data-tool="curp" title="CURP al 200%"><svg class="ico" aria-hidden="true"><use href="#i-id"/></svg><span>CURP</span></button>
+        <button class="rail-btn" data-tool="poster" title="Poster gigante"><svg class="ico" aria-hidden="true"><use href="#i-layout-grid"/></svg><span>Poster</span></button>
+        <button class="rail-btn" data-tool="compress" title="Compresor de imágenes"><svg class="ico" aria-hidden="true"><use href="#i-arrows-diagonal-minimize-2"/></svg><span>Comprimir</span></button>
+        <button class="rail-btn" data-tool="img2pdf" title="Unir imágenes en un PDF"><svg class="ico" aria-hidden="true"><use href="#i-file-type-pdf"/></svg><span>Img→PDF</span></button>
+        <button class="rail-btn" data-tool="pdftools" title="Comprimir, unir y dividir PDF"><svg class="ico" aria-hidden="true"><use href="#i-files"/></svg><span>PDF</span></button>
+        <button class="rail-btn" data-tool="qr" title="Generador de código QR"><svg class="ico" aria-hidden="true"><use href="#i-qrcode"/></svg><span>QR</span></button>
+        <button class="rail-btn" data-tool="nup" title="Varias copias de un PDF por hoja"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span>Copias</span></button>
+        <button class="rail-btn" data-tool="scan" title="Enderezar fotos de documentos"><svg class="ico" aria-hidden="true"><use href="#i-scan"/></svg><span>Escáner</span></button>
+        <button class="rail-btn" data-tool="fondo" title="Quitar fondo de fotos"><svg class="ico" aria-hidden="true"><use href="#i-background"/></svg><span>Fondo</span></button>
+        <button class="rail-btn" data-tool="batch" title="Imprimir varios archivos de una vez"><svg class="ico" aria-hidden="true"><use href="#i-stack-2"/></svg><span>Lote</span></button>
     </nav>
 
     <div class="lightbox-overlay" id="lightbox">
@@ -895,27 +1443,28 @@
                     <option value="0.75">Vertical 3:4</option>
                     <option value="1.545455">Credencial 8.5:5.5</option>
                     <option value="0.666667">Foto 10:15</option>
+                    <option value="cell">Medida de «Tamaño por imagen»</option>
                 </select>
             </div>
-            <button id="lbResetCrop" class="btn btn-ghost btn-sm" type="button">↺ Centrar</button>
+            <button id="lbResetCrop" class="btn btn-ghost btn-sm" type="button">Centrar</button>
             <span class="crop-help">Arrastra el área o sus esquinas.</span>
         </div>
         <div class="lightbox-controls">
-            <button id="lbPrev" title="Imagen anterior">← Anterior</button>
-            <button id="lbNext" title="Imagen siguiente">Siguiente →</button>
-            <button id="lbRotateCW" title="Rotar 90°">↻ Rotar</button>
-            <button id="lbFlipH" title="Voltear horizontal">↔ Voltear H</button>
-            <button id="lbFlipV" title="Voltear vertical">↕ Voltear V</button>
-            <button id="lbCropMode" title="Activar modo recorte">✂ Recortar</button>
-            <button id="lbApplyCrop" class="btn-apply" style="display:none;">✅ Aplicar recorte</button>
-            <button id="lbDelete" class="btn-delete" title="Eliminar esta imagen">🗑 Eliminar</button>
-            <button id="lbCancel" class="btn-cancel">✕ Cerrar</button>
+            <button id="lbPrev" title="Imagen anterior"><svg class="ico" aria-hidden="true"><use href="#i-chevron-left"/></svg> Anterior</button>
+            <button id="lbNext" title="Imagen siguiente">Siguiente <svg class="ico" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            <button id="lbRotateCW" title="Rotar 90°"><svg class="ico" aria-hidden="true"><use href="#i-rotate-clockwise"/></svg> Rotar</button>
+            <button id="lbFlipH" title="Voltear horizontal"><svg class="ico" aria-hidden="true"><use href="#i-flip-vertical"/></svg> Voltear H</button>
+            <button id="lbFlipV" title="Voltear vertical"><svg class="ico" aria-hidden="true"><use href="#i-flip-horizontal"/></svg> Voltear V</button>
+            <button id="lbCropMode" title="Activar modo recorte"><svg class="ico" aria-hidden="true"><use href="#i-crop"/></svg> Recortar</button>
+            <button id="lbApplyCrop" class="btn-apply" style="display:none;"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> Aplicar recorte</button>
+            <button id="lbDelete" class="btn-delete" title="Eliminar esta imagen"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> Eliminar</button>
+            <button id="lbCancel" class="btn-cancel"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> Cerrar</button>
         </div>
     </div>
 
     <div class="modal-overlay" id="modalDupl">
         <div class="modal-box">
-            <h3>📋 Duplicar imagen</h3>
+            <h3>Duplicar imagen</h3>
             <p style="font-size:0.73rem;color:var(--t500);">Crea copias extra de una imagen por su índice.</p>
             <div class="modal-row">
                 <span style="font-size:0.78rem;color:var(--t300);">Índice:</span>
@@ -927,27 +1476,135 @@
                 <input type="number" id="duplCount" value="5" min="1" max="200" step="1" style="width:80px;">
             </div>
             <div style="display:flex;gap:6px;">
-                <button class="btn btn-primary btn-sm" id="btnDuplConfirm" style="flex:1;">✅ Duplicar</button>
+                <button class="btn btn-primary btn-sm" id="btnDuplConfirm" style="flex:1;">Duplicar</button>
                 <button class="btn btn-ghost btn-sm" id="btnDuplCancel" style="flex:1;">Cancelar</button>
             </div>
         </div>
     </div>
 
 
+    <!-- ===================== MODAL: CALIBRACIÓN DE IMPRESORA ===================== -->
+    <div class="modal-overlay" id="modalCal">
+        <div class="modal-box cal-box">
+            <h3>Calibrar impresora</h3>
+            <ol class="cal-steps">
+                <li>Pulsa <b>Imprimir hoja de prueba</b>. En el diálogo usa la <b>misma impresora, papel y orientación</b> que usarás para trabajar, con <b>Escala 100% / Tamaño real</b> y márgenes <b>Ninguno</b>.</li>
+                <li>Con una regla metálica mide en el papel las distancias <b>A, B, C y D</b> marcadas en la hoja.</li>
+                <li>Escríbelas aquí en milímetros y guarda. La corrección se aplica sola al imprimir.</li>
+            </ol>
+            <div class="tip cal-orient" id="calOrientInfo"></div>
+            <button class="btn btn-primary btn-sm" id="btnCalPrint" type="button"><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> Imprimir hoja de prueba</button>
+
+            <div class="field">
+                <label class="field-label" for="calName">Nombre de la impresora</label>
+                <input type="text" id="calName" placeholder="Ej: Epson L3250 · bandeja trasera" maxlength="60">
+            </div>
+            <div class="cal-grid">
+                <div class="field">
+                    <label class="field-label" for="calA">A · Borde izquierdo → línea vertical</label>
+                    <div class="dim-wrap"><input type="number" id="calA" step="0.1" min="0" max="80"><span class="dim-unit">mm</span></div>
+                    <span class="cal-expected" id="calAExp">debe ser 20.0</span>
+                </div>
+                <div class="field">
+                    <label class="field-label" for="calB">B · Borde superior → línea horizontal</label>
+                    <div class="dim-wrap"><input type="number" id="calB" step="0.1" min="0" max="80"><span class="dim-unit">mm</span></div>
+                    <span class="cal-expected" id="calBExp">debe ser 20.0</span>
+                </div>
+                <div class="field">
+                    <label class="field-label" for="calC">C · Largo de la línea horizontal</label>
+                    <div class="dim-wrap"><input type="number" id="calC" step="0.1" min="50" max="400"><span class="dim-unit">mm</span></div>
+                    <span class="cal-expected" id="calCExp">debe ser 150.0</span>
+                </div>
+                <div class="field">
+                    <label class="field-label" for="calD">D · Largo de la línea vertical</label>
+                    <div class="dim-wrap"><input type="number" id="calD" step="0.1" min="50" max="400"><span class="dim-unit">mm</span></div>
+                    <span class="cal-expected" id="calDExp">debe ser 200.0</span>
+                </div>
+            </div>
+            <label class="check-card" style="margin-top:4px;"><input type="checkbox" id="calApplyPdf"> Aplicar también a «Exportar PDF real» (solo si ese PDF se imprimirá en esta misma impresora)</label>
+            <div class="tool-info-box" id="calResult">Escribe las cuatro medidas para ver la corrección.</div>
+            <div class="cal-actions">
+                <button class="btn btn-success btn-sm" id="btnCalSave" type="button">Guardar perfil</button>
+                <button class="btn btn-ghost btn-sm" id="btnCalDelete" type="button">Eliminar perfil</button>
+                <button class="btn btn-ghost btn-sm" id="btnCalCancel" type="button">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenedor usado solo al imprimir la hoja de calibración -->
+    <div id="calPrintPages"></div>
+
+    <!-- ===================== MODAL: IMPRIMIR CREDENCIAL ===================== -->
+    <div class="modal-overlay" id="modalIneSend">
+        <div class="modal-box ine-send-box">
+            <h3>Imprimir credencial</h3>
+            <p class="ine-send-q">¿Qué quieres imprimir?</p>
+            <button class="ine-opt" id="ineSendBoth" type="button">
+                <span class="ine-opt-title">Ambas caras en una hoja</span>
+                <span class="ine-opt-sub" id="ineSendBothNote"></span>
+            </button>
+            <button class="ine-opt" id="ineSendOne" type="button">
+                <span class="ine-opt-title" id="ineSendOneLabel">Solo esta cara</span>
+                <span class="ine-opt-sub">Una sola credencial en la hoja, con el preset Credencial.</span>
+            </button>
+            <label class="check-card" id="ineReplaceRow"><input type="checkbox" id="ineReplace" checked> Quitar las <b id="ineReplaceCount">0</b> imágenes que ya están en Imprimir</label>
+            <div class="ine-send-foot">
+                <button class="btn btn-ghost btn-sm" id="ineSendCancel" type="button">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: PÁGINAS DEL LOTE ===================== -->
+    <div class="modal-overlay" id="modalBatch">
+        <div class="modal-box batch-modal">
+            <div class="batch-modal-head">
+                <h3 id="batchModalTitle">Vista previa</h3>
+                <button class="icon-btn" id="batchModalClose" title="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="batch-modal-tools">
+                <label class="field-label" for="batchRange">Páginas a imprimir</label>
+                <input type="text" id="batchRange" placeholder="Ej: 1-3, 5, 8-10" autocomplete="off">
+                <div class="batch-sel-btns">
+                    <button class="btn btn-ghost btn-sm" data-batch-sel="all">Todas</button>
+                    <button class="btn btn-ghost btn-sm" data-batch-sel="none">Ninguna</button>
+                    <button class="btn btn-ghost btn-sm" data-batch-sel="odd">Impares</button>
+                    <button class="btn btn-ghost btn-sm" data-batch-sel="even">Pares</button>
+                </div>
+            </div>
+            <div class="batch-modal-preview">
+                <div class="batch-nav">
+                    <button class="btn btn-ghost btn-sm" id="batchPrev" title="Página anterior"><svg class="ico" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+                    <span id="batchPageNum">1 / 1</span>
+                    <button class="btn btn-ghost btn-sm" id="batchNext" title="Página siguiente"><svg class="ico" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+                    <button class="btn btn-ghost btn-sm batch-toggle" id="batchPageToggle"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> Se imprime</button>
+                    <button class="btn btn-ghost btn-sm" id="batchShowGrid">Ver todas</button>
+                </div>
+                <div class="batch-modal-view" id="batchModalView"></div>
+            </div>
+            <div class="batch-modal-grid" id="batchModalGrid"></div>
+            <div class="batch-modal-foot">
+                <span class="tip" style="text-align:left;">Clic en una página para incluirla o quitarla · doble clic para verla grande</span>
+                <button class="btn btn-primary btn-sm" id="batchModalOk">Listo</button>
+            </div>
+        </div>
+    </div>
+    <div id="batchRenderHost" aria-hidden="true"></div>
+    <div id="batchPrintPages"></div>
+
     <!-- ===================== MODAL: AVISO DE PRIVACIDAD ===================== -->
     <div class="modal-overlay" id="modalPrivacy">
         <div class="modal-box privacy-box">
             <div class="privacy-head">
-                <img src="assets/logo.png" alt="Ciber Alexis" class="privacy-logo brand-logo">
+                <img src="assets/logo.png" alt="PrintStudio" class="privacy-logo brand-logo">
                 <div>
                     <h3>Aviso de privacidad</h3>
-                    <div class="privacy-updated">Última actualización: septiembre de 2026</div>
+                    <div class="privacy-updated">Última actualización: enero de 2027</div>
                 </div>
-                <button class="icon-btn privacy-close" id="btnPrivacyClose" title="Cerrar">✕</button>
+                <button class="icon-btn privacy-close" id="btnPrivacyClose" title="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
             </div>
 
             <div class="privacy-highlight">
-                <span class="ph-icon">🔒</span>
+                <span class="ph-icon"><svg class="ico" aria-hidden="true"><use href="#i-shield-lock"/></svg></span>
                 <div>
                     <b>Tus archivos no salen de este dispositivo.</b>
                     Todas las herramientas de esta página funcionan dentro de tu navegador.
@@ -957,82 +1614,96 @@
             </div>
 
             <div class="privacy-body">
-                <h4>1. Responsable</h4>
+                <h4>1. Naturaleza de la herramienta</h4>
                 <p>
-                    <b>Ciber Alexis</b> (Miguel Ángel), con domicilio en Zaragoza, Veracruz, México, no es responsable del uso de esta herramienta gratuita, para uso propio a fines de comercio o personales y de las funciones que se utilicen través de esta herramienta.
-                    Contacto: <b>922 122 4111</b>.
+                    PrintStudio es una herramienta <b>gratuita</b> que se ofrece «tal cual», sin garantías
+                    de ningún tipo, para uso personal o comercial. Funciona por completo dentro de tu
+                    navegador: no tiene servidor propio, no requiere cuenta y no recaba datos de quien la usa.
                 </p>
 
                 <h4>2. Qué datos tratamos</h4>
                 <p>
                     Esta suite de herramientas <b>no recaba, no transmite y no almacena</b> los archivos
-                    que procesas. Las imágenes, documentos PDF y textos que cargas se abren y se
-                    procesan localmente, en la memoria de tu propio navegador, y se eliminan en cuanto
-                    cierras o recargas la pestaña. No existe una base de datos con tu contenido porque
-                    el contenido nunca llega hasta nosotros.
+                    que procesas. Las imágenes, documentos y textos que cargas se abren y se procesan
+                    localmente, en la memoria de tu propio navegador, y se eliminan en cuanto cierras o
+                    recargas la pestaña. No existe una base de datos con tu contenido porque el contenido
+                    nunca sale de tu equipo.
                 </p>
 
                 <h4>3. Finalidad</h4>
                 <p>
                     Los archivos que cargas se usan únicamente para ejecutar la herramienta que tú
-                    elegiste: imprimir, convertir, comprimir, generar un PDF, crear un código QR o
-                    ampliar un documento. No se usan para ninguna otra finalidad, ni para publicidad,
-                    ni para elaboración de perfiles.
+                    elegiste: imprimir, convertir, comprimir, escanear, quitar fondos, generar un PDF o un
+                    código QR. No se usan para ninguna otra finalidad, ni para publicidad, ni para
+                    elaboración de perfiles.
                 </p>
 
                 <h4>4. Transferencias</h4>
                 <p>
-                    No realizamos transferencia alguna de tus archivos a terceros, dentro ni fuera del
+                    No se realiza transferencia alguna de tus archivos a terceros, dentro ni fuera del
                     país, porque dichos archivos no salen de tu equipo.
                 </p>
 
                 <h4>5. Información técnica que sí sale de tu equipo</h4>
                 <p>
                     Por transparencia lo aclaramos: esta página carga sus componentes de funcionamiento
-                    (librerías de compresión, generación de PDF, lectura de PDF, OCR y códigos QR) desde
-                    los servicios públicos de distribución <b>cdnjs.cloudflare.com</b> y
+                    (librerías de compresión, generación y lectura de PDF, documentos de Office, OCR,
+                    códigos QR y los modelos de IA para quitar fondos y detectar credenciales) desde los
+                    servicios públicos de distribución <b>cdnjs.cloudflare.com</b> y
                     <b>cdn.jsdelivr.net</b>. Al hacerlo, esos proveedores pueden registrar tu dirección
                     IP y datos técnicos de tu navegador, tal como ocurre al visitar cualquier sitio web.
-                    <b>En ningún caso reciben el contenido de tus archivos.</b> Además, la función de
-                    reconocimiento de texto descarga por única vez sus datos de idioma desde ese mismo
-                    servicio.
+                    <b>En ningún caso reciben el contenido de tus archivos:</b> los modelos se descargan
+                    una sola vez y se ejecutan en tu navegador.
                 </p>
 
                 <h4>6. Cookies y almacenamiento local</h4>
                 <p>
-                    No utilizamos cookies de rastreo ni herramientas de analítica. Únicamente puede
-                    guardarse en tu navegador una preferencia de apariencia (tema claro u oscuro) para
-                    recordarla en tu siguiente visita. Puedes borrarla limpiando los datos del sitio
-                    desde tu navegador.
+                    No se utilizan cookies de rastreo ni herramientas de analítica. Únicamente pueden
+                    guardarse en tu navegador una preferencia de apariencia (tema claro u oscuro) y,
+                    si las creas, las medidas de calibración de tu impresora, para recordarlas en tu
+                    siguiente visita. Puedes borrarlas limpiando los datos del sitio desde tu navegador.
                 </p>
 
                 <h4>7. Derechos ARCO</h4>
                 <p>
-                    Tienes derecho a acceder, rectificar, cancelar u oponerte al tratamiento de tus datos
-                    personales, así como a revocar tu consentimiento, conforme a la Ley Federal de
-                    Protección de Datos Personales en Posesión de los Particulares. Dado que esta
-                    herramienta no conserva datos personales ni archivos, no existe información que
-                    rectificar o cancelar. Si aun así deseas ejercer cualquiera de estos derechos o
-                    hacer una consulta, escríbenos al <b>922 122 4111</b>.
+                    Conforme a la Ley Federal de Protección de Datos Personales en Posesión de los
+                    Particulares tienes derecho a acceder, rectificar, cancelar u oponerte al tratamiento
+                    de tus datos personales. Dado que esta herramienta no recaba ni conserva datos
+                    personales ni archivos, no existe información que acceder, rectificar o cancelar.
                 </p>
 
-                <h4>8. Responsabilidad sobre el contenido</h4>
+                <h4>8. Responsabilidad del usuario</h4>
                 <p>
-                    Eres responsable de los archivos que procesas en esta herramienta y de contar con
-                    los derechos necesarios sobre ellos. Ciber Alexis no revisa, conserva ni supervisa
-                    dicho contenido, y no se hace responsable del uso que hagas de los resultados
-                    obtenidos.
+                    <b>Todo uso de esta plataforma es responsabilidad exclusiva del usuario.</b> Al utilizarla
+                    aceptas que:
+                </p>
+                <ul>
+                    <li>Eres responsable de los archivos que procesas y de contar con los derechos o la
+                        autorización necesarios sobre ellos.</li>
+                    <li>Si procesas documentos de terceros (por ejemplo, identificaciones, actas o fotos de
+                        tus clientes), tú eres el responsable de esos datos personales frente a sus titulares
+                        y frente a la ley, y de tratarlos solo con su consentimiento y para el fin solicitado.</li>
+                    <li>Debes verificar el resultado (medidas, orientación, contenido y calidad) antes de
+                        imprimirlo, entregarlo o utilizarlo.</li>
+                    <li>Queda prohibido usar la herramienta para alterar, falsificar o reproducir documentos
+                        oficiales con fines ilícitos, o para cualquier actividad contraria a la ley.</li>
+                </ul>
+                <p>
+                    Los autores de esta herramienta no revisan, conservan ni supervisan el contenido que
+                    procesas, y no se hacen responsables de daños, pérdidas, errores de impresión ni del uso
+                    que hagas de la herramienta o de los resultados obtenidos.
                 </p>
 
                 <h4>9. Cambios a este aviso</h4>
                 <p>
                     Cualquier modificación a este aviso se publicará en esta misma ventana, actualizando
-                    la fecha indicada al inicio.
+                    la fecha indicada al inicio. El uso continuo de la herramienta implica la aceptación
+                    del aviso vigente.
                 </p>
             </div>
 
             <div class="privacy-foot">
-                <button class="btn btn-primary btn-sm" id="btnPrivacyOk">Entendido</button>
+                <button class="btn btn-primary btn-sm" id="btnPrivacyOk">ACEPTAR</button>
             </div>
         </div>
     </div>
@@ -1045,8 +1716,13 @@
     <div class="toast-holder" id="toasts"></div>
 
 
-    <div class="app-footer-credit">Desarrollado por Ciber Alexis· Todos los derechos reservados © 2026. <button type="button" class="credit-link" id="btnPrivacyOpen">Aviso de privacidad</button></div>
+    <div class="app-footer-credit">Desarrollado por Ciber Alexis· Todos los derechos reservados © 2027. <button type="button" class="credit-link" id="btnPrivacyOpen">Aviso de privacidad</button></div>
 
     <script src="js/main.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/tools/copias-pdf.js"></script>
+    <script src="js/tools/escaner.js"></script>
+    <script src="js/tools/fondo.js"></script>
+    <script src="js/tools/lote.js"></script>
 </body>
 </html>

@@ -1032,8 +1032,6 @@
         .preview-inner {
             position: relative;
             z-index: 1;
-            transform: scale(var(--preview-zoom));
-            transform-origin: top center;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -1041,7 +1039,13 @@
             max-width: 100%;
             min-width: 0;
             box-sizing: border-box;
-            transition: transform .25s var(--ease);
+        }
+        /* Zoom de la vista de impresión con la propiedad «zoom» (no transform):
+           el espacio que ocupa la vista coincide con lo que se ve, así el scroll
+           avanza lo que debe y no queda recorrido vacío al final. */
+        #previewInner {
+            zoom: var(--preview-zoom);
+            max-width: none;
         }
 
         .print-watermark {
@@ -1164,7 +1168,9 @@
         }
         .page {
             background: #fff;
-            box-shadow: 0 10px 50px rgba(0, 0, 0, .55), 0 2px 10px rgba(0, 0, 0, .3);
+            /* Sombra corta: las de 50 px de desenfoque se rasterizan en cada scroll
+               y pesan mucho en equipos sin aceleración gráfica. */
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
             display: flex;
             flex-wrap: wrap;
             align-content: flex-start;
@@ -1529,6 +1535,7 @@
             }
             .preview-inner {
                 transform: none !important;
+                zoom: 1 !important;
                 gap: 0 !important;
                 display: block !important;
             }
@@ -2376,6 +2383,15 @@
     margin: 0;
 }
 .privacy-body b { color: var(--t100); }
+.privacy-body ul {
+    margin: 6px 0;
+    padding-left: 18px;
+    font-size: 0.7rem;
+    line-height: 1.6;
+    color: var(--t300);
+}
+.privacy-body li + li { margin-top: 3px; }
+.privacy-body p + p { margin-top: 6px; }
 
 .privacy-foot {
     padding: 12px 18px;
@@ -2424,3 +2440,644 @@
 @media print {
     .poster-source-wrap { display: none !important; }
 }
+
+
+/* ============================================================
+   PRECISIÓN MILIMÉTRICA — composición absoluta, guías y marcas
+   ============================================================ */
+.page.abs-layout {
+    display: block;
+    position: relative;
+    padding: 0;
+}
+/* Todo el contenido de la hoja vive aquí, posicionado en cm absolutos.
+   La calibración de impresora se aplica a esta capa SOLO al imprimir. */
+:root {
+    /* Grosor de guías y marcas de corte dentro del lienzo escalado ×10. */
+    --gw: calc(1px * 10);
+}
+.page-content {
+    /* Lienzo maquetado a escala ×10 (--pc-s) y reducido con transform: así Chrome
+       no ajusta los bordes a píxeles enteros al imprimir. Ancho/alto vienen del JS. */
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: var(--pc-screen, scale(.1));
+    transform-origin: 0 0;
+}
+/* Decoraciones dentro del lienzo escalado: sus px se multiplican por --pc-s. */
+.page-content .img-filename {
+    left: calc(2px * var(--pc-s, 10));
+    right: calc(2px * var(--pc-s, 10));
+    bottom: calc(2px * var(--pc-s, 10));
+    padding: calc(1px * var(--pc-s, 10)) calc(3px * var(--pc-s, 10));
+}
+.page-content .img-number {
+    font-size: calc(7px * var(--pc-s, 10));
+    padding: 0 calc(2px * var(--pc-s, 10));
+    border-radius: calc(2px * var(--pc-s, 10));
+}
+.page-content .image-cell {
+    position: absolute;
+}
+/* Guía de celda: 1 px centrado exactamente sobre el borde de la foto. */
+.cut-guide {
+    position: absolute;
+    box-sizing: border-box;
+    border: var(--gw) solid var(--guide-color);
+    pointer-events: none;
+    z-index: 3;
+}
+/* Marcas de corte: prolongan la línea de corte en el margen exterior. */
+.crop-mark {
+    position: absolute;
+    background: var(--guide-solid, #000);
+    pointer-events: none;
+    z-index: 3;
+}
+.crop-mark.v { width: var(--gw); }
+.crop-mark.h { height: var(--gw); }
+
+.aspect-warn {
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 9px;
+    border-radius: var(--radius);
+    border: 1px solid var(--warn);
+    background: var(--warn-dim);
+    color: var(--warn);
+    font-size: .68rem;
+    line-height: 1.45;
+}
+.aspect-warn .btn { align-self: flex-start; }
+
+/* Selector de perfil de calibración */
+.cal-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+    align-items: center;
+}
+.cal-info { text-align: left; margin-top: 3px; }
+
+/* Modal de calibración */
+.modal-box.cal-box {
+    max-width: 540px;
+    width: min(540px, 94vw);
+    max-height: 92vh;
+    overflow-y: auto;
+    gap: 10px;
+}
+.cal-steps {
+    margin: 0;
+    padding-left: 18px;
+    font-size: .72rem;
+    line-height: 1.55;
+    color: var(--t300);
+}
+.cal-steps li + li { margin-top: 3px; }
+.cal-orient { text-align: left; }
+.cal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.cal-expected {
+    font-size: .64rem;
+    color: var(--t500);
+}
+.cal-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.cal-actions .btn { flex: 1; }
+@media (max-width: 520px) {
+    .cal-grid { grid-template-columns: 1fr; }
+}
+
+/* Hoja de calibración (solo existe mientras se imprime) */
+#calPrintPages { display: none; }
+.cal-sheet {
+    position: relative;
+    overflow: hidden;
+    background: #fff;
+    color: #000;
+    font-family: Arial, sans-serif;
+}
+.cal-sheet .cl {
+    position: absolute;
+    background: #000;
+}
+.cal-sheet .cal-inner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+.cal-sheet .cal-num {
+    position: absolute;
+    font-size: calc(7pt * var(--pc-s, 10));
+    text-align: center;
+}
+.cal-sheet .cal-lbl {
+    position: absolute;
+    font-size: calc(9pt * var(--pc-s, 10));
+    line-height: 1.6;
+}
+
+@media print {
+    .page.abs-layout {
+        padding: 0 !important;
+        gap: 0 !important;
+        display: block !important;
+    }
+    .page-content {
+        /* Escala del lienzo + corrección de la impresora calibrada (si hay perfil). */
+        transform: var(--pc-print, scale(.1)) !important;
+        transform-origin: 0 0 !important;
+    }
+    .page-content .img-number {
+        font-size: calc(6px * var(--pc-s, 10)) !important;
+    }
+    :root {
+        --gw: calc(0.1mm * 10);   /* 0.1 mm reales, igual que en el PDF */
+    }
+    .cut-guide, .crop-mark {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    /* Impresiones especiales: solo se imprime su propio contenedor, nunca las
+       miniaturas o vistas previas del panel que esté visible. */
+    body.printing-calibration .workspace,
+    body.printing-poster .workspace {
+        display: none !important;
+    }
+    body.printing-calibration #calPrintPages {
+        display: block !important;
+    }
+    body.printing-calibration .cal-sheet {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+}
+
+/* ============================================================
+   RENDIMIENTO DE LA VISTA PREVIA
+   ============================================================ */
+/* La foto original solo existe para imprimir; en pantalla se ve la copia ligera. */
+.print-image.print-img { display: none; }
+@media screen {
+    /* Cada hoja aislada: sus cambios no obligan a recalcular las demás. */
+    #previewInner .page { contain: layout paint; }
+    /* Solo las primeras hojas animan su entrada; con 40+ hojas la animación pesaba. */
+    #previewInner .page-wrap:nth-child(n+4) { animation: none; }
+}
+@media print {
+    .print-image.screen-img { display: none !important; }
+    .print-image.print-img { display: block !important; }
+}
+
+/* ============================================================
+   HERRAMIENTA · COPIAS DE PDF POR HOJA
+   ============================================================ */
+#wsNup .preview-inner,
+#wsScan .preview-inner,
+#wsFondo .preview-inner {
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+#nupOrientTabs { grid-template-columns: repeat(3, 1fr); }
+.nup-sheets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    justify-content: center;
+    align-items: flex-start;
+}
+.nup-sheet-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+.nup-sheet {
+    display: block;
+    max-width: min(36vw, 460px);
+    max-height: calc(100vh - 140px);
+    width: auto;
+    height: auto;
+    background: #fff;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+}
+
+/* ============================================================
+   HERRAMIENTA · ESCÁNER
+   ============================================================ */
+.scan-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+.scan-item {
+    display: grid;
+    grid-template-columns: 42px 1fr auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    cursor: pointer;
+}
+.scan-item.active { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-dim); }
+.scan-item img {
+    grid-row: span 2;
+    width: 42px;
+    height: 42px;
+    object-fit: cover;
+    border-radius: 5px;
+}
+.scan-item-meta {
+    font-size: .66rem;
+    color: var(--t300);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.scan-item-tag {
+    grid-column: 2;
+    font-size: .6rem;
+    color: var(--primary-h);
+}
+.scan-item-actions {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    display: flex;
+    gap: 2px;
+}
+.scan-item-actions button {
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--input-bg);
+    color: var(--t300);
+    font-size: .66rem;
+    cursor: pointer;
+}
+.scan-item-actions button:disabled { opacity: .35; cursor: default; }
+.scan-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    justify-content: center;
+    align-items: flex-start;
+}
+.scan-pane {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+.scan-stage {
+    position: relative;
+    line-height: 0;
+    touch-action: none;
+    user-select: none;
+}
+.scan-stage canvas:first-child {
+    display: block;
+    border-radius: 6px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+}
+.scan-handle {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: rgba(91, 110, 245, .85);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .4);
+    cursor: grab;
+    touch-action: none;
+    z-index: 3;
+}
+.scan-handle.dragging { cursor: grabbing; background: rgba(255, 59, 92, .85); }
+.scan-loupe {
+    position: absolute;
+    display: none;
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .55);
+    pointer-events: none;
+    z-index: 4;
+}
+.scan-result {
+    display: block;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+}
+
+/* ============================================================
+   HERRAMIENTA · QUITAR FONDO
+   ============================================================ */
+.swatch-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.swatch {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid var(--border2);
+    background: var(--sw, #fff);
+    cursor: pointer;
+    padding: 0;
+    overflow: hidden;
+}
+.swatch.active { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-dim); }
+.swatch-custom {
+    background: conic-gradient(#f43f5e, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #f43f5e);
+}
+.swatch-custom input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.fondo-stage {
+    position: relative;
+    line-height: 0;
+    touch-action: none;
+}
+.fondo-view {
+    display: block;
+    border-radius: 6px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+}
+.fondo-cursor {
+    position: absolute;
+    display: none;
+    border-radius: 50%;
+    border: 2px solid rgba(15, 212, 160, .95);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+.fondo-cursor.erase { border-color: rgba(240, 80, 96, .95); }
+.swatch-transparent {
+    background-color: #fff;
+    background-image: linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%),
+                      linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%);
+    background-size: 10px 10px;
+    background-position: 0 0, 5px 5px;
+}
+#btnFondoPick.on { border-color: var(--primary); color: var(--primary-h); box-shadow: 0 0 0 2px var(--primary-dim); }
+.fondo-view { cursor: crosshair; }
+
+/* ============================================================
+   HERRAMIENTA · IMPRESIÓN POR LOTES
+   ============================================================ */
+#wsBatch .preview-inner { transform: none; width: 100%; max-width: 100%; box-sizing: border-box; align-items: stretch; }
+.batch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+    width: 100%;
+}
+.bcard {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    overflow: hidden;
+    transition: border-color .15s, opacity .15s, transform .15s;
+}
+.bcard:hover { border-color: var(--border2); }
+.bcard.dragging { opacity: .4; }
+.bcard.drop-before { border-color: var(--primary); box-shadow: -4px 0 0 0 var(--primary); }
+.bcard.frozen { opacity: .55; }
+.bcard.frozen .bcard-thumb { filter: grayscale(1) brightness(.9); }
+.bcard.error { border-color: var(--danger, #f05060); }
+.bcard-thumb {
+    position: relative;
+    height: 210px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.02) 0 8px, transparent 8px 16px), var(--input-bg);
+    cursor: zoom-in;
+    overflow: hidden;
+}
+.bthumb-canvas { max-width: 170px; max-height: 200px; width: auto; height: auto; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.4); }
+.bthumb-node { position: relative; overflow: hidden; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.4); flex-shrink: 0; }
+.bthumb-node > * { position: absolute !important; left: 0; top: 0; }
+.bcard-approx {
+    position: absolute; right: 6px; bottom: 6px;
+    font-size: .56rem; padding: 1px 6px; border-radius: 6px;
+    background: rgba(0,0,0,.6); color: #fff;
+}
+.bcard-ribbon {
+    display: none;
+    position: absolute; top: 10px; left: -4px;
+    padding: 3px 10px; border-radius: 0 6px 6px 0;
+    background: #3b82f6; color: #fff; font-size: .62rem; font-weight: 700; z-index: 2;
+}
+.bcard.frozen .bcard-ribbon { display: block; }
+.bcard-printed {
+    position: absolute; top: 10px; right: 8px; z-index: 2;
+    font-size: .6rem; font-weight: 700; color: #0fd4a0;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7);
+}
+.bcard-body { padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 5px; }
+.bcard-name { font-size: .72rem; font-weight: 600; color: var(--t100); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bcard-meta { font-size: .6rem; color: var(--t500); line-height: 1.35; }
+.bcard-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bcard-copies { font-size: .62rem; color: var(--t300); display: flex; align-items: center; gap: 5px; }
+.bcard-copies input { width: 46px; padding: 3px 5px; font-size: .7rem; }
+.bcard-pages { font-size: .62rem; color: var(--t300); }
+.bcard-pages.partial { color: var(--primary-h); font-weight: 600; }
+.bcard-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 2px; }
+.bcard-actions button {
+    height: 28px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--input-bg); color: var(--t200, var(--t100));
+    cursor: pointer; font-size: .8rem;
+}
+.bcard-actions button:hover { border-color: var(--primary); }
+.bcard-actions button.on { background: #3b82f6; border-color: #3b82f6; }
+.bcard-spinner {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 3px solid var(--border2); border-top-color: var(--primary);
+    animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.bcard-err { font-size: 2rem; color: var(--t500); }
+
+/* Modal de páginas */
+.modal-box.batch-modal {
+    width: min(1100px, 96vw);
+    max-width: 1100px;
+    height: min(900px, 94vh);
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 14px 16px;
+}
+.batch-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.batch-modal-head h3 { margin: 0; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-modal-tools { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+.batch-sel-btns { display: flex; gap: 4px; }
+.batch-modal-preview { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.batch-modal.editing .batch-modal-preview { display: none; }
+.batch-nav { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: .75rem; color: var(--t300); }
+.batch-toggle.on { border-color: #0fd4a0; color: #0fd4a0; }
+.batch-modal-view {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--input-bg); border-radius: 8px; padding: 10px;
+}
+.batch-modal-view .bthumb-canvas { max-width: 100%; max-height: 100%; }
+.batch-modal-grid {
+    display: none; flex: 1; min-height: 0; overflow-y: auto;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-content: start;
+}
+.batch-modal.editing .batch-modal-grid { display: grid; }
+.bpage {
+    position: relative; cursor: pointer; border-radius: 8px; padding: 6px;
+    border: 2px solid transparent; background: var(--input-bg); opacity: .45;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.bpage.on { opacity: 1; border-color: var(--primary); }
+.bpage-thumb { height: 170px; display: flex; align-items: center; justify-content: center; }
+.bpage-thumb .bthumb-canvas { max-width: 130px; max-height: 165px; }
+.bpage-num { font-size: .64rem; color: var(--t300); }
+.bpage-check {
+    position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%;
+    display: none; align-items: center; justify-content: center; font-size: .7rem;
+    background: var(--primary); color: #fff;
+}
+.bpage.on .bpage-check { display: flex; }
+.batch-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* Contenedores ocultos de dibujo e impresión */
+#batchRenderHost {
+    position: fixed; left: -40000px; top: 0; width: 1500px;
+    visibility: hidden; pointer-events: none;
+}
+.batch-host-box section { background: #fff; }
+.bxlsx { background: #fff; color: #000; padding: 8px; display: inline-block; font-family: Arial, sans-serif; }
+.bxlsx-title { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.bxlsx table { border-collapse: collapse; font-size: 11px; }
+.bxlsx td, .bxlsx th { border: 1px solid #999; padding: 2px 6px; white-space: nowrap; }
+#batchPrintPages { display: none; }
+@media print {
+    body.printing-batch .workspace,
+    body.printing-batch #batchRenderHost { display: none !important; }
+    body.printing-batch #batchPrintPages { display: block !important; }
+    .bsheet {
+        position: relative; overflow: hidden; background: #fff;
+        break-after: page; page-break-after: always;
+        -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    }
+    .bsheet img { display: block; }
+    .bnode, .bnode section { background: #fff; }
+    .bflow {
+        page: bflow;
+        break-after: page; page-break-after: always;
+        -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    }
+    .bflow .bxlsx { display: block; padding: 0; }
+    .bflow table { page-break-inside: auto; }
+    .bflow tr { break-inside: avoid; }
+    #batchPrintPages > :last-child { break-after: auto; page-break-after: auto; }
+}
+
+/* Modal: imprimir credencial */
+.modal-box.ine-send-box { width: min(440px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.ine-send-box h3 { margin: 0; }
+.ine-send-q { margin: 0; font-size: .76rem; color: var(--t300); }
+.ine-opt {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left;
+    padding: 11px 13px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border2); background: var(--input-bg); color: var(--t100);
+}
+.ine-opt:hover:not(:disabled), .ine-opt:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-dim); outline: none; }
+.ine-opt:disabled { opacity: .45; cursor: not-allowed; }
+.ine-opt-title { font-size: .8rem; font-weight: 700; }
+.ine-opt-sub { font-size: .66rem; color: var(--t500); }
+.ine-send-foot { display: flex; justify-content: flex-end; }
+.fondo-tools { flex-wrap: wrap; }
+.fondo-stage { position: relative; }
+.fondo-view { touch-action: none; }
+.fondo-zoombar {
+    position: absolute; right: 10px; top: 10px;
+    display: flex; align-items: center; gap: 4px;
+    padding: 3px 6px; border-radius: 16px;
+    background: rgba(15, 17, 30, .82); border: 1px solid rgba(255,255,255,.12);
+    line-height: 1; z-index: 3;
+}
+.fondo-zoombar button {
+    width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer;
+    background: rgba(255,255,255,.08); color: #fff; font-size: .9rem;
+}
+.fondo-zoombar button:hover { background: var(--primary); }
+.fondo-zoombar .fz-val { min-width: 42px; text-align: center; font-size: .68rem; color: #fff; }
+.fondo-hint { margin-top: 8px; text-align: center; }
+
+/* ============================================================
+   ICONOS (Tabler Icons, MIT) — sprite SVG al inicio de <body>.
+   Heredan el color del texto (currentColor): funcionan igual en
+   tema claro y oscuro. Un solo trazo y un solo tamaño por contexto.
+   ============================================================ */
+.ico {
+    width: 1.15em; height: 1.15em;
+    flex-shrink: 0;
+    fill: none; stroke: currentColor;
+    stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+    vertical-align: -0.2em;
+    pointer-events: none;
+}
+.rail-btn .ico { width: 21px; height: 21px; vertical-align: 0; }
+.rail-title .rt-icon .ico { width: 18px; height: 18px; vertical-align: 0; }
+.icon-btn .ico { width: 17px; height: 17px; vertical-align: 0; }
+.lock-toggle .ico { width: 16px; height: 16px; vertical-align: 0; }
+.zoom-bar .zoom-btn .ico, .fondo-zoombar button .ico { width: 14px; height: 14px; vertical-align: 0; stroke-width: 2; }
+.btn .ico { width: 16px; height: 16px; vertical-align: 0; }
+.dz-icon .ico { width: 28px; height: 28px; stroke-width: 1.5; color: var(--primary-h); vertical-align: 0; }
+.es-icon .ico { width: 52px; height: 52px; stroke-width: 1.25; vertical-align: 0; }
+.local-badge .ico { width: 13px; height: 13px; vertical-align: 0; }
+.privacy-highlight .ph-icon .ico { width: 18px; height: 18px; vertical-align: 0; }
+.toast .ico { width: 17px; height: 17px; vertical-align: 0; }
+.fondo-zoombar button, .zoom-bar .zoom-btn { display: inline-flex; align-items: center; justify-content: center; }
+.bcard-actions button { display: flex; align-items: center; justify-content: center; }
+.bcard-actions button .ico { width: 15px; height: 15px; vertical-align: 0; }
+.bcard-ribbon .ico { width: 12px; height: 12px; }
+.bcard-err .ico { width: 34px; height: 34px; stroke-width: 1.5; }
+.bpage-check .ico { width: 12px; height: 12px; stroke-width: 2.5; vertical-align: 0; }
+.bcard-meta .ico { width: 13px; height: 13px; vertical-align: -0.2em; }
+/* tipo de archivo en el Lote: color de su programa */
+.ico.kind-pdf { color: #ef4444; }
+.ico.kind-docx { color: #3b82f6; }
+.ico.kind-pptx { color: #f97316; }
+.ico.kind-xlsx { color: #22c55e; }
+.ico.kind-image { color: #a855f7; }
+.ico.kind-err { color: #f59e0b; }
+.chip-opt label .ico { width: 15px; height: 15px; margin-right: 5px; vertical-align: 0; }
+.chip-row-2, .chip-row.fondo-tools { grid-template-columns: repeat(2, 1fr); }
+.thumb-actions .ico { width: 11px; height: 11px; stroke-width: 2.25; vertical-align: 0; }
+.orient-btn .ico, .layout-tab .ico { width: 15px; height: 15px; margin-right: 3px; }
